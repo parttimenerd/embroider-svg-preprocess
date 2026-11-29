@@ -2,8 +2,10 @@
 
 **Early prototype** — a personal weekend project, not production software. Works well enough for the author's own embroidery workflow, but expect rough edges. Contributions and bug reports welcome.
 
+**[Live demo →](https://parttimenerd.github.io/embroider-svg-preprocess/)**
+
 Browser-based SVG preparation tool for machine embroidery digitizing.
-No installation, no build step — open `index.html` in any modern browser and go.
+No installation, no build step — open `index.html` in any modern browser, or use the live demo above.
 
 > **What this is:** A visual editor that takes raw SVG artwork (e.g. from [vtracer](https://github.com/visioncortex/vtracer), Illustrator, Inkscape) and cleans it up for embroidery: reduces colors and paths, bridges holes, merges shapes, checks hoop fit, and exports a simplified SVG ready for stitch parameterization in [Ink/Stitch](https://inkstitch.org/).
 >
@@ -13,12 +15,10 @@ No installation, no build step — open `index.html` in any modern browser and g
 
 This is an early prototype. Know what you're getting into:
 
-- **CI deploys to GitHub Pages** on every push to `main` via `.github/workflows/deploy.yml`. The entire app is a single `index.html` (~3,700 lines). Logic changes are verified manually — there are no automated tests.
-- **SVG transforms are flattened before merge/bridge.** Nested `transform` attributes on paths are baked into coordinates before merging. Best results still come from pre-flattened SVGs (e.g. [vtracer](https://github.com/visioncortex/vtracer) output), but group transforms are now handled correctly.
+- **No automated tests.** The entire app is a single `index.html` (~3,700 lines). Changes are verified manually.
 - **Path merging is naive.** Shapes are merged by concatenating `d` attributes — not by boolean union. This works for non-overlapping same-color regions but can produce unexpected results with overlapping paths.
 - **`<text>` and `<use>` are collected but not specially handled.** Text is not converted to paths; `<use>` references are not expanded. Convert both to paths in Inkscape before loading.
 - **Color detection has limits.** The app reads `fill` attributes and inline styles. Inherited fills, `currentColor`, CSS class-based fills, and complex cascade rules may not resolve correctly.
-- **Autosaves to localStorage.** Work is saved automatically 2 seconds after each change. Use "💾 Restore" on page load to get back to where you left off. Export SVG for a durable copy.
 - **Undo is DOM-clone based.** Each undo snapshot is a full copy of the SVG DOM tree (max 30 levels). Large SVGs with thousands of paths will eat memory.
 - **Desktop browsers only.** The UI depends on mouse hover, right-click context menus, and keyboard shortcuts. No mobile or touch support.
 - **Tested mainly in Chrome.** Firefox and Safari should work but may have minor rendering or `getBBox` differences.
