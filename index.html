@@ -984,31 +984,33 @@ function getPathDWithTransform(el, svgRoot){
 
 // Bake accumulated transform into the element's path d, then remove the transform attribute.
 // This prevents double-application when the element is later merged with others.
+// Bake accumulated ancestor transforms into element coordinates. Returns the
+// (possibly replaced) element so callers can update their own references.
 function flattenElTransform(el){
   try{
     const svgRoot=el.ownerSVGElement||el.closest('svg');
-    if(!svgRoot) return;
+    if(!svgRoot) return el;
     let hasTransform=false;
     let cur=el;
     while(cur&&cur!==svgRoot){
       if(cur.hasAttribute('transform')){ hasTransform=true; break; }
       cur=cur.parentElement;
     }
-    if(!hasTransform) return;
+    if(!hasTransform) return el;
     const d=getPathDWithTransform(el, svgRoot);
-    if(!d) return;
+    if(!d) return el;
     if(el.tagName!=='path'){
-      // Convert non-path to path first
       const p=document.createElementNS('http://www.w3.org/2000/svg','path');
       p.setAttribute('fill', el.getAttribute('fill')||'');
       if(el.style.fill) p.style.fill=el.style.fill;
       el.parentNode.replaceChild(p, el);
       p.setAttribute('d', d);
-      return;
+      return p; // return new element
     }
     el.setAttribute('d', d);
     el.removeAttribute('transform');
-  }catch(e){}
+    return el;
+  }catch(e){ return el; }
 }
 
 function closeHolesD(d){
@@ -1724,7 +1726,7 @@ setup(){
     pushUndo();
     const idxs=[...selection].sort((a,b)=>a-b);
     const primary=paths.value[idxs[0]];
-    idxs.forEach(i=>{ if(paths.value[i]) flattenElTransform(paths.value[i].el); });
+    idxs.forEach(i=>{ if(paths.value[i]) paths.value[i].el=flattenElTransform(paths.value[i].el); });
     const dParts=idxs.map(i=>paths.value[i]?getPathD(paths.value[i].el):'').filter(Boolean);
     if(!dParts.length){status_('Nothing to merge (no path d attributes).');return;}
     // Convert primary to <path> if it's a rect etc
@@ -1966,8 +1968,8 @@ setup(){
       for(const [color,els] of Object.entries(byColor)){
         if(currentCount<=autoTarget.value) break;
         if(els.length<2) continue;
-        // flatten transforms before merging
-        els.forEach(el=>flattenElTransform(el));
+        // flatten transforms before merging, update refs in-place
+        for(let i=0;i<els.length;i++) els[i]=flattenElTransform(els[i]);
         // merge all els into first
         const dParts=els.map(el=>getPathD(el)).filter(Boolean);
         if(!dParts.length) continue;
@@ -2017,7 +2019,7 @@ setup(){
       for(const [color,bels] of Object.entries(byColorB)){
         if(bels.length<2) continue;
         try{
-          bels.forEach(el=>flattenElTransform(el));
+          for(let i=0;i<bels.length;i++) bels[i]=flattenElTransform(bels[i]);
           const {bridges}=buildBridgeConnectChain(bels,bridgeWidth.value);
           const dPts=bels.map(el=>getPathD(el)).filter(Boolean);
           bridges.forEach(b=>{ if(b.d){dPts.push(b.d);brs++;} });
@@ -2538,7 +2540,7 @@ setup(){
       let mergedN=0;
       for(const [color,els] of Object.entries(byColor)){
         if(els.length<2) continue;
-        els.forEach(el=>flattenElTransform(el));
+        for(let i=0;i<els.length;i++) els[i]=flattenElTransform(els[i]);
         const dParts=els.map(el=>getPathD(el)).filter(Boolean);
         if(!dParts.length) continue;
         let targetEl=els[0];
@@ -3056,7 +3058,7 @@ setup(){
     let totalMerged=0, totalBridges=0;
     for(const [color,els] of Object.entries(byColor)){
       if(els.length<2) continue;
-      els.forEach(el=>flattenElTransform(el));
+      for(let i=0;i<els.length;i++) els[i]=flattenElTransform(els[i]);
       const {bridges}=buildBridgeConnectChain(els,bridgeWidth.value);
       const dParts=els.map(el=>getPathD(el)).filter(Boolean);
       bridges.forEach(b=>{ if(b.d) dParts.push(b.d); });
@@ -3088,7 +3090,7 @@ setup(){
     let totalMerged=0, totalBridges=0;
     for(const [color,els] of Object.entries(byColor)){
       if(els.length<2) continue;
-      els.forEach(el=>flattenElTransform(el));
+      for(let i=0;i<els.length;i++) els[i]=flattenElTransform(els[i]);
       const {bridges}=buildBridgeConnectChain(els,bridgeWidth.value);
       const dParts=els.map(el=>getPathD(el)).filter(Boolean);
       bridges.forEach(b=>{ if(b.d) dParts.push(b.d); });
