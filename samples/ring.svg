@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sample: Ring with hole — demonstrates Bridge Holes feature -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+  <!-- Outer circle with inner hole — single path with two subpaths -->
+  <path d="M 100 20 A 80 80 0 1 1 99.999 20 Z M 100 60 A 40 40 0 1 0 100.001 60 Z"
+        fill="#1b1b1b" fill-rule="evenodd"/>
+</svg>

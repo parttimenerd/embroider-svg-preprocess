@@ -1,0 +1,3685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SVG Embroidery Studio</title>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<style>
+/* ── Reset & base ── */
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg:#1a1a1a;--sidebar:#222;--panel:#2a2a2a;--border:#3a3a3a;
+  --text:#ddd;--muted:#888;--accent:#f0641e;--ok:#5a9;--danger:#c55;
+  --blue:#57a;--hover:#333;
+}
+body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);display:flex;height:100vh;overflow:hidden;font-size:12px;margin:0;}
+#app{display:flex;width:100%;height:100%;overflow:hidden;}
+button{cursor:pointer;border:1px solid #555;border-radius:3px;background:var(--panel);color:var(--text);padding:4px 9px;font-size:11px;line-height:1.4;transition:background .1s;}
+button:hover:not(:disabled){background:var(--hover);}
+button:disabled{opacity:.35;cursor:default;}
+button.btn-ok{background:#1e3a1e;color:#8f8;border-color:#3a5a3a;}
+button.btn-ok:hover:not(:disabled){background:#2a4a2a;}
+button.btn-danger{background:#3a1e1e;color:#f88;border-color:#5a3a3a;}
+button.btn-danger:hover:not(:disabled){background:#4a2a2a;}
+button.btn-blue{background:#1e2a3a;color:#8af;border-color:#3a4a5a;}
+button.btn-blue:hover:not(:disabled){background:#2a3a4a;}
+button.btn-accent{background:var(--accent);color:#fff;border-color:#d04a00;}
+button.btn-active{background:var(--accent);color:#fff;border-color:var(--accent);}
+input[type=range]{accent-color:var(--accent);width:100%;}
+input[type=color]{width:30px;height:24px;padding:1px;border:1px solid #555;border-radius:3px;background:#1a1a1a;cursor:pointer;}
+input[type=text],input[type=number]{background:#111;border:1px solid #555;color:var(--text);border-radius:3px;padding:3px 6px;font-size:11px;width:100%;}
+select{background:#111;border:1px solid #555;color:var(--text);border-radius:3px;padding:3px 6px;font-size:11px;width:100%;}
+hr{border:none;border-top:1px solid var(--border);margin:6px 0;}
+
+/* ── Sidebar ── */
+#sidebar{width:290px;min-width:220px;max-width:480px;background:var(--sidebar);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;position:relative;user-select:none;}
+#sidebar-header{padding:7px 10px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px;flex-shrink:0;}
+#sidebar-header h1{font-size:12px;color:var(--accent);flex:1;letter-spacing:.04em;}
+.tab-bar{display:flex;border-bottom:1px solid var(--border);flex-shrink:0;}
+.tab{flex:1;padding:6px 2px;text-align:center;font-size:10px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;}
+.tab:hover{color:var(--text);}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent);}
+#tab-body{flex:1;overflow-y:auto;overflow-x:hidden;}
+.tab-panel{padding:9px;}
+.section{margin-bottom:10px;}
+.sec-title{font-size:9px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:5px;}
+.row{display:flex;flex-wrap:wrap;gap:3px;align-items:center;}
+.row-tight{display:flex;gap:3px;align-items:center;}
+.block{display:block;width:100%;margin-bottom:3px;}
+label.mini{font-size:10px;color:var(--muted);}
+
+/* Resize handle */
+#resize-h{position:absolute;right:0;top:0;bottom:0;width:5px;cursor:col-resize;z-index:10;}
+#resize-h:hover{background:rgba(240,100,30,.3);}
+
+/* ── Color swatches ── */
+.swatch-grid{display:flex;flex-wrap:wrap;gap:3px;}
+.swatch-wrap{text-align:center;position:relative;}
+.swatch{width:22px;height:22px;border-radius:3px;cursor:pointer;border:2px solid transparent;}
+.swatch:hover{border-color:#fff;}
+.swatch.sel{border-color:var(--accent);}
+.swatch.transp-mark::after{content:"×";position:absolute;top:1px;left:5px;font-size:13px;font-weight:bold;color:#f88;pointer-events:none;}
+.swatch-n{font-size:8px;color:var(--muted);line-height:1;}
+
+/* ── Layers list ── */
+.layer-row{display:flex;align-items:center;gap:5px;padding:3px 5px;background:#2a2a2a;border-radius:3px;border:1px solid #444;cursor:pointer;margin-bottom:2px;}
+.layer-row:hover{background:#333;}
+.layer-row.sel{border-color:var(--accent);}
+.layer-eye{width:16px;text-align:center;cursor:pointer;font-size:12px;}
+.layer-dot{width:11px;height:11px;border-radius:2px;border:1px solid #555;flex-shrink:0;}
+.layer-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;}
+.layer-n{font-size:9px;color:var(--muted);}
+
+/* ── Stats heatmap ── */
+.stats-block{font-size:11px;line-height:1.7;}
+.stats-block b{color:var(--text);}
+#heatmap{font-family:monospace;font-size:7px;line-height:1.08;white-space:pre;background:#111;padding:5px;border-radius:3px;overflow-x:auto;margin-top:4px;}
+
+/* ── Canvas ── */
+#canvas-wrap{flex:1;position:relative;overflow:hidden;}
+#bg-layer{position:absolute;inset:0;pointer-events:none;}
+#svg-mount{position:absolute;top:0;left:0;transform-origin:0 0;}
+#svg-mount svg{display:block;overflow:visible;}
+#lasso-cv{position:absolute;top:0;left:0;width:100%;height:100%;}
+
+/* selected path highlight via CSS */
+[data-sel="1"]{outline:2px solid rgba(240,100,30,.95);outline-offset:1px;}
+/* live preview highlights */
+[data-preview="merge"]{outline:2px solid #0ff;outline-offset:2px;}
+[data-preview="small"]{outline:2px solid #f80;outline-offset:2px;}
+
+/* ── Zoom controls ── */
+#zoom-btns{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;gap:3px;}
+#zoom-btns button{width:26px;height:26px;padding:0;text-align:center;background:rgba(28,28,28,.9);}
+
+/* ── BG buttons ── */
+#bg-btns{position:absolute;top:8px;left:8px;display:flex;gap:3px;}
+.bg-btn{width:26px;height:26px;padding:0;border-radius:50%;border:2px solid #555;}
+.bg-btn.active{border-color:var(--accent);}
+
+/* ── Status bar ── */
+#status{position:absolute;bottom:0;left:0;right:0;padding:3px 10px;background:rgba(0,0,0,.75);display:flex;gap:12px;font-size:10px;color:var(--muted);}
+#status .hi{color:var(--accent);}
+
+/* ── Tooltip ── */
+#tip{position:fixed;background:rgba(20,20,20,.96);border:1px solid #555;border-radius:4px;padding:4px 8px;font-size:10px;pointer-events:none;display:none;z-index:999;line-height:1.5;max-width:220px;}
+
+/* ── Modal ── */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:1000;}
+.modal{background:#2a2a2a;border:1px solid #555;border-radius:7px;padding:16px;min-width:300px;max-width:460px;}
+.modal h3{margin-bottom:10px;font-size:13px;}
+.modal label{display:block;font-size:10px;color:var(--muted);margin:7px 0 2px;}
+.modal-btns{display:flex;gap:6px;justify-content:flex-end;margin-top:12px;}
+.modal-btns .ok{background:var(--accent);border-color:var(--accent);color:#fff;}
+
+/* ── Context menu ── */
+#ctx{position:fixed;background:#2a2a2a;border:1px solid #555;border-radius:4px;z-index:2000;min-width:160px;display:none;}
+.ctx-item{padding:6px 13px;cursor:pointer;font-size:11px;}
+.ctx-item:hover{background:#3a3a3a;}
+.ctx-sep{border-top:1px solid var(--border);margin:3px 0;}
+
+/* ── Auto mode ── */
+.auto-progress{height:4px;background:#2a2a2a;border-radius:2px;overflow:hidden;margin-top:4px;}
+.auto-progress-bar{height:100%;background:var(--accent);transition:width .2s;}
+.badge{display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;}
+.badge-red{background:#5a1e1e;color:#f88;}
+.badge-grn{background:#1e3a1e;color:#8f8;}
+.badge-yl{background:#3a3a1e;color:#ff8;}
+
+/* ── Lasso color filter chips ── */
+.chip{display:inline-flex;align-items:center;gap:3px;padding:1px 5px;border-radius:10px;border:1px solid #555;font-size:10px;cursor:pointer;margin:2px;}
+.chip.on{border-color:var(--accent);background:#3a1800;}
+.chip .dot{width:9px;height:9px;border-radius:50%;}
+
+/* ── Embroidery checklist ── */
+.check-item{display:flex;align-items:flex-start;gap:6px;padding:4px 0;border-bottom:1px solid var(--border);font-size:11px;}
+.check-icon{font-size:14px;flex-shrink:0;line-height:1;}
+
+/* ── Quick bar ── */
+#quick-bar{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:6px;background:rgba(20,20,20,.85);backdrop-filter:blur(6px);border:1px solid #555;border-radius:6px;padding:5px 8px;z-index:30;pointer-events:all;}
+#quick-bar button{font-size:11px;padding:4px 10px;}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- ═══ SIDEBAR ═══ -->
+<div id="sidebar" :style="{width: sidebarW+'px'}">
+  <div id="sidebar-header">
+    <h1>⛓ SVG Embroidery Studio</h1>
+    <button @click="triggerLoad">📂 Load</button>
+    <input ref="fileInput" type="file" accept=".svg" style="display:none" @change="onFileChange">
+    <div class="row-tight" style="margin-left:auto;gap:3px;">
+      <label class="mini">W:</label>
+      <input type="number" v-model.number="designWidthMM" min="10" max="500" style="width:48px;" title="Design width in mm">
+      <label class="mini">mm</label>
+      <span class="mini" style="color:var(--muted);">({{designHeightMM.toFixed(0)}}mm h)</span>
+    </div>
+  </div>
+
+  <div class="tab-bar">
+    <div v-for="t in tabs" :key="t.id" class="tab" :class="{active:activeTab===t.id}" @click="activeTab=t.id">{{t.label}}</div>
+  </div>
+
+  <div id="tab-body">
+
+    <!-- ══ TOOLS ══ -->
+    <div v-if="activeTab==='tools'" class="tab-panel">
+      <div class="section">
+        <div class="sec-title">Select</div>
+        <div class="row" style="margin-bottom:4px;">
+          <button :class="{[`btn-active`]:tool==='lasso'}" @click="toggleTool('lasso')" title="L">🔲 Lasso</button>
+          <button :class="{[`btn-active`]:tool==='pick'}" @click="toggleTool('pick')" title="C">🎨 By Color</button>
+          <button @click="selectAll" :disabled="!svgLoaded">☑ All</button>
+          <button @click="invertSel" :disabled="!svgLoaded">⇄ Inv</button>
+          <button @click="clearSel" :disabled="!selection.size">✕ Clear</button>
+        </div>
+        <!-- Lasso options row -->
+        <div v-if="tool==='lasso'" style="background:#111;border-radius:4px;padding:5px;margin-bottom:4px;">
+          <div class="row" style="margin-bottom:4px;">
+            <label class="mini" style="margin-right:4px;">Mode:</label>
+            <button :class="{[`btn-active`]:lassoMode==='add'}" @click="lassoMode='add'" style="font-size:10px;padding:2px 7px;">＋ Add</button>
+            <button :class="{[`btn-active`]:lassoMode==='subtract'}" @click="lassoMode='subtract'" style="font-size:10px;padding:2px 7px;">－ Subtract</button>
+            <button :class="{[`btn-active`]:lassoMode==='replace'}" @click="lassoMode='replace'" style="font-size:10px;padding:2px 7px;">↺ Replace</button>
+          </div>
+          <div style="margin-bottom:3px;"><label class="mini">Color filter (empty = all):</label></div>
+          <div style="display:flex;flex-wrap:wrap;">
+            <span v-for="c in colorList" :key="c.hex" class="chip" :class="{on:lassoColorFilter.has(c.hex)}" @click="toggleLassoColor(c.hex)">
+              <span class="dot" :style="{background:c.hex==='none'?'transparent':c.hex}"></span>
+              <span>{{c.count}}</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">Selection <span v-if="selection.size" style="color:var(--accent);">({{selection.size}})</span></div>
+        <div class="stats-block" v-if="!svgLoaded" style="color:var(--muted);">No SVG loaded.</div>
+        <div v-else class="stats-block">
+          <span v-if="!selection.size" style="color:var(--muted);">{{paths.length}} paths · click to select</span>
+          <span v-else>
+            <b>{{selection.size}}</b> selected &middot; {{selColors.length}} color(s)<br>
+            <span v-for="c in selColors" :key="c" style="display:inline-block;margin:1px;">
+              <span :style="{display:'inline-block',width:'10px',height:'10px',background:c,border:'1px solid #666',borderRadius:'2px',verticalAlign:'middle'}"></span>
+            </span>
+          </span>
+        </div>
+      </div>
+
+      <!-- Lasso merge panel — only shows after a lasso selection with multiple colors -->
+      <div v-if="selection.size && selColors.length>1 && lastSelectWasLasso" class="section" style="background:#111;border-radius:4px;padding:6px;">
+        <div class="sec-title" style="color:#fa6;">🔀 Merge Colors in Selection</div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:5px;">Pick which colors to merge into one target:</div>
+        <div style="display:flex;flex-wrap:wrap;gap:3px;margin-bottom:5px;">
+          <span v-for="c in selColors" :key="c" class="chip" :class="{on:lassoMergeColors.has(c)}" @click="toggleLassoMerge(c)">
+            <span class="dot" :style="{background:c==='none'?'transparent':c}"></span>
+            <span>{{colorCounts[c]||0}}</span>
+          </span>
+        </div>
+        <div class="row-tight" style="margin-bottom:5px;">
+          <label class="mini" style="margin-right:3px;">Target color:</label>
+          <input type="color" v-model="lassoMergeTarget" style="flex-shrink:0;">
+          <button class="btn-ok" @click="doLassoColorMerge" :disabled="lassoMergeColors.size===0" style="flex:1;">⊕ Merge Selected Colors</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">Actions on Selection</div>
+        <button class="block btn-ok" @click="mergePaths" :disabled="selection.size<2">⊕ Merge Paths (M)</button>
+        <button class="block btn-ok" @click="closeHoles" :disabled="!selection.size">⬛ Close Holes → solid fill</button>
+        <button class="block" @click="showRecolorModal=true" :disabled="!selection.size">🖌 Recolor… (R)</button>
+        <button class="block btn-blue" @click="showToLayerModal=true" :disabled="!selection.size||!layers.length">📦 Move to Layer…</button>
+        <button class="block" @click="setTransparent" :disabled="!selection.size">◻ Set fill=none</button>
+        <button class="block btn-danger" @click="deleteSelected" :disabled="!selection.size">🗑 Delete (Del)</button>
+        <!-- Remove & Fill Hole -->
+        <button class="block" @click="detectFillHole" :disabled="selection.size!==1" style="margin-top:4px;">🕳 Detect Fill Color (behind)</button>
+        <div v-if="fillHoleDetected" style="background:#111;border-radius:4px;padding:6px;margin-top:4px;">
+          <div style="font-size:10px;color:var(--muted);margin-bottom:5px;">Replace selection fill with:</div>
+          <div style="display:flex;align-items:center;gap:7px;margin-bottom:6px;">
+            <span :style="{background:fillHoleDetected.hex,width:'22px',height:'22px',border:'1px solid #666',borderRadius:'3px',display:'inline-block',flexShrink:0}"></span>
+            <span style="font-size:11px;">{{fillHoleDetected.hex}}</span>
+          </div>
+          <div class="row">
+            <button class="btn-ok" @click="applyFillHole">✓ Apply</button>
+            <button @click="cancelFillHole">✕ Cancel</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top:4px;">
+          <button @click="moveSelectionDown" :disabled="!selection.size" title="Move back in z-order ([)">◀ Back</button>
+          <button @click="moveSelectionUp" :disabled="!selection.size" title="Move forward in z-order (])">▶ Fwd</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">🗑 Remove Small Paths</div>
+        <label class="mini">Min area (px²): {{removeSmallArea}}</label>
+        <div class="row-tight" style="margin-bottom:5px;">
+          <input type="range" v-model.number="removeSmallArea" min="1" max="2000" style="flex:1;">
+          <span class="mini" style="width:36px;text-align:right;">{{removeSmallArea}}px²</span>
+        </div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:5px;">
+          <span :style="{color:removeSmallCount>0?'#f88':'#8f8'}">{{removeSmallCount}} paths below threshold</span>
+          <span v-if="removeSmallCount>0" style="color:#f80;"> · <b style="color:#f80;">orange outlines</b> = affected</span>
+        </div>
+        <button class="block btn-danger" @click="removeSmallPaths" :disabled="!svgLoaded||removeSmallCount===0">🗑 Remove {{removeSmallCount}} small paths</button>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">✂ Simplify Paths (Node Reduction)</div>
+        <label class="mini" style="display:flex;justify-content:space-between;margin-bottom:3px;"><span>Tolerance:</span><b>{{simplifyEpsilon}}px</b></label>
+        <input type="range" v-model.number="simplifyEpsilon" min="0.5" max="5" step="0.1" style="width:100%;margin-bottom:4px;">
+        <button class="block btn-ok" @click="simplifySelected" :disabled="!selection.size">✂ Simplify {{selection.size}} selected</button>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">🔧 Transform</div>
+        <button class="block" @click="centerDesign" :disabled="!svgLoaded">⊕ Center Design in Canvas</button>
+        <div class="row" style="margin-top:4px;">
+          <button @click="mirrorSelection('h')" :disabled="!selection.size">↔ Mirror H</button>
+          <button @click="mirrorSelection('v')" :disabled="!selection.size">↕ Mirror V</button>
+        </div>
+        <button class="block btn-ok" @click="bridgeAndMergeSelected" :disabled="selection.size<2" style="margin-top:4px;">🔗 Bridge & Merge (B)</button>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">✏️ Add Outline</div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:6px;line-height:1.5;">
+          Add a filled outline path behind each selected object. Gives cleaner embroidery borders.
+        </div>
+        <label class="mini" style="display:flex;justify-content:space-between;align-items:center;">
+          <span>Outline color:</span>
+          <span style="font-family:monospace;font-size:11px;color:var(--muted);">{{outlineColor}}</span>
+        </label>
+        <div style="display:flex;gap:6px;align-items:center;margin-bottom:5px;">
+          <input type="color" v-model="outlineColor" style="width:40px;height:26px;cursor:pointer;flex-shrink:0;">
+          <div style="flex:1;height:26px;border-radius:3px;border:1px solid var(--border);" :style="{background:outlineColor}"></div>
+        </div>
+        <label class="mini" style="display:flex;align-items:center;gap:5px;margin-bottom:5px;">
+          <input type="checkbox" v-model="outlineExpand">Slightly expand outline (1.5%)
+        </label>
+        <button class="block btn-ok" @click="addOutlines" :disabled="!selection.size">✏️ Add Outline to {{selection.size}} selected</button>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">History</div>
+        <div class="row">
+          <button @click="undo" :disabled="!undoStack.length">↩ Undo (⌘Z) <span v-if="undoStack.length" style="color:var(--muted);">{{undoStack.length}}</span></button>
+          <button @click="redo" :disabled="!redoStack.length">↪ Redo (⌘⇧Z) <span v-if="redoStack.length" style="color:var(--muted);">{{redoStack.length}}</span></button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">Export</div>
+        <button class="block btn-blue" @click="exportSVG(false)">⬇ Export SVG</button>
+        <button class="block" @click="exportSVG(true)" :disabled="!layers.length">⬇ Export Visible Layers Only</button>
+      </div>
+    </div>
+
+    <!-- ══ AUTO ══ -->
+    <div v-if="activeTab==='auto'" class="tab-panel">
+      <div class="section" style="background:#2a1500;border-radius:4px;padding:8px;margin-bottom:6px;">
+        <div class="sec-title" style="color:var(--accent);">⚡ STIHL Embroidery Preset</div>
+        <div style="font-size:10px;color:#aaa;margin-bottom:6px;line-height:1.5;">Deletes green BG, snaps all colors to the 6-color STIHL palette, then runs Auto Simplify to ≤20 objects. Specific to STIHL chainsaw designs.</div>
+        <button class="block btn-accent" @click="runStihlPreset" :disabled="!svgLoaded||autoRunning" style="font-size:12px;padding:7px;">⚡ Run STIHL Preset</button>
+      </div>
+      <hr style="margin-bottom:6px;">
+
+      <!-- Fix Issues section -->
+      <div class="section">
+        <div class="sec-title">🔧 Fix Common Issues</div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:6px;line-height:1.5;">
+          Quick cleanup: remove noise, close open paths, deduplicate.
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:6px;">
+          <label class="mini"><input type="checkbox" v-model="fixRemoveDupes" style="margin-right:4px;">Remove duplicate paths (same d attribute)</label>
+          <label class="mini"><input type="checkbox" v-model="fixNormalizeStrokes" style="margin-right:4px;">Normalize strokes → filled paths <span style="color:#0cf;">(fix stroke-only)</span></label>
+          <label class="mini"><input type="checkbox" v-model="fixDeleteNone" style="margin-right:4px;">Delete remaining fill=none paths</label>
+          <label class="mini" style="display:flex;align-items:center;gap:4px;">
+            <input type="checkbox" v-model="fixDeleteTiny">Delete tiny paths below
+            <input type="number" v-model.number="fixTinyArea" min="1" max="2000" style="width:55px;">px²
+          </label>
+          <label class="mini"><input type="checkbox" v-model="fixClosePaths" style="margin-right:4px;">Close open paths (add Z)</label>
+          <label class="mini"><input type="checkbox" v-model="fixMergeSameColor" style="margin-right:4px;">Merge same-color paths</label>
+        </div>
+        <button class="block btn-ok" @click="runFixIssues" :disabled="!svgLoaded||fixRunning">🔧 Fix Issues</button>
+        <div v-if="fixLog.length" style="margin-top:6px;background:#111;border-radius:3px;padding:5px;max-height:120px;overflow-y:auto;font-size:10px;line-height:1.6;color:#aaa;">
+          <div v-for="(l,i) in fixLog" :key="i">{{l}}</div>
+        </div>
+      </div>
+
+      <hr>
+
+      <div class="section">
+        <div class="sec-title">🤖 Auto Embroidery Simplify</div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:8px;line-height:1.5;">
+          Automatically reduces the SVG to embroidery-ready complexity by merging color pairs that are perceptually too close to distinguish on fabric.
+        </div>
+
+        <label class="mini">Target max path count:</label>
+        <div class="row-tight" style="margin-bottom:6px;">
+          <input type="number" v-model.number="autoTarget" min="1" max="9999" style="width:70px;">
+          <span class="mini" style="color:var(--muted);">current: {{paths.length}}</span>
+          <span class="badge" :class="paths.length<=autoTarget?'badge-grn':'badge-red'">{{paths.length<=autoTarget?'✓ OK':'over'}}</span>
+        </div>
+
+        <label class="mini">Max color-merge distance (perceptual, 0–100):</label>
+        <div class="row-tight" style="margin-bottom:4px;">
+          <input type="range" v-model.number="autoMaxDist" min="0" max="100" style="flex:1;">
+          <span class="mini" style="width:28px;text-align:right;">{{autoMaxDist}}</span>
+        </div>
+        <div style="font-size:9px;color:var(--muted);margin-bottom:8px;">≤5 imperceptible · 15 subtle · 30 visible · 50 obvious</div>
+
+        <label class="mini">Min path area to keep (px², 0=keep all):</label>
+        <div class="row-tight" style="margin-bottom:8px;">
+          <input type="range" v-model.number="autoMinArea" min="0" max="500" style="flex:1;">
+          <span class="mini" style="width:36px;text-align:right;">{{autoMinArea}}px²</span>
+        </div>
+
+        <div class="row" style="margin-bottom:8px;">
+          <label class="mini"><input type="checkbox" v-model="autoDeleteTiny" style="margin-right:3px;">Delete tiny paths first</label>
+          <label class="mini"><input type="checkbox" v-model="autoGroupByColor" style="margin-right:3px;">Auto-group by color after</label>
+        </div>
+        <div class="row" style="margin-bottom:8px;">
+          <label class="mini"><input type="checkbox" v-model="autoMergeSameColor" style="margin-right:3px;">Merge same-color paths</label>
+          <label class="mini"><input type="checkbox" v-model="autoCloseHolesBase" style="margin-right:3px;">Close holes (base color)</label>
+        </div>
+        <div class="row" style="margin-bottom:4px;">
+          <label class="mini"><input type="checkbox" v-model="autoBridgeConnect" style="margin-right:3px;">Bridge-connect paths (reduce jumps)</label>
+          <label class="mini"><input type="checkbox" v-model="autoBridgeHoles" style="margin-right:3px;">Bridge holes (letters/rings)</label>
+        </div>
+        <div class="row" style="margin-bottom:8px;">
+          <label class="mini"><input type="checkbox" v-model="autoBuildLayers" style="margin-right:3px;">Build embroidery layers after</label>
+        </div>
+
+        <button class="block btn-accent" @click="runAuto" :disabled="!svgLoaded||autoRunning" style="font-size:12px;padding:7px;">
+          <span v-if="!autoRunning">⚡ Run Auto Simplify</span>
+          <span v-else>⏳ Running… {{autoProgress}}%</span>
+        </button>
+        <div v-if="autoRunning" class="auto-progress"><div class="auto-progress-bar" :style="{width:autoProgress+'%'}"></div></div>
+
+        <div v-if="autoLog.length" style="margin-top:8px;background:#111;border-radius:3px;padding:5px;max-height:160px;overflow-y:auto;font-size:10px;line-height:1.6;color:#aaa;">
+          <div v-for="(l,i) in autoLog" :key="i">{{l}}</div>
+        </div>
+      </div>
+
+      <hr>
+
+      <div class="section">
+        <div class="sec-title">Auto-Merge Similar Colors</div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:6px;">Find all color pairs within threshold and recolor them to their average. No path merging, just color unification.</div>
+        <label class="mini">Distance threshold:</label>
+        <div class="row-tight" style="margin-bottom:6px;">
+          <input type="range" v-model.number="similarDist" min="1" max="80" style="flex:1;">
+          <span class="mini" style="width:28px;text-align:right;">{{similarDist}}</span>
+        </div>
+        <div v-if="svgLoaded" style="font-size:10px;color:var(--muted);margin-bottom:5px;">
+          <span v-if="similarLiveCount>0">{{similarLiveCount}} pair(s) within threshold</span>
+          <span v-else>No pairs within threshold</span>
+        </div>
+        <div v-if="similarPreview.length" style="font-size:10px;color:var(--muted);margin-bottom:5px;">
+          {{similarPreview.length}} pair(s) would be merged → {{similarPreview.reduce((s,p)=>s+p[2],0)}} paths affected
+        </div>
+        <div class="row">
+          <button @click="previewSimilar" :disabled="!svgLoaded">👁 Preview</button>
+          <button class="btn-ok" @click="applySimilar" :disabled="!svgLoaded">✓ Apply</button>
+        </div>
+        <div v-if="similarPreview.length" style="margin-top:5px;max-height:100px;overflow-y:auto;">
+          <div v-for="p in similarPreview" :key="p[0]+p[1]" style="display:flex;align-items:center;gap:5px;padding:2px 0;border-bottom:1px solid var(--border);">
+            <span :style="{background:p[0],width:'14px',height:'14px',border:'1px solid #666',borderRadius:'2px',flexShrink:0,display:'inline-block'}"></span>
+            <span style="font-size:9px;color:var(--muted);">→</span>
+            <span :style="{background:p[1],width:'14px',height:'14px',border:'1px solid #666',borderRadius:'2px',flexShrink:0,display:'inline-block'}"></span>
+            <span style="font-size:9px;color:var(--muted);">d={{p[3].toFixed(0)}} · {{p[2]}} paths</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ OPTIMIZE ══ -->
+    <div v-if="activeTab==='optimize'" class="tab-panel">
+      <div class="section" style="background:#0a1a0a;border-radius:4px;padding:8px;margin-bottom:6px;">
+        <div class="sec-title" style="color:#8f8;">🚀 SVG Optimizer for Embroidery</div>
+        <div style="font-size:10px;color:#aaa;margin-bottom:8px;line-height:1.5;">
+          Checks your SVG against common embroidery issues and lets you fix them one-by-one or all at once.
+        </div>
+        <button class="block btn-ok" @click="runAllOptimize" :disabled="!svgLoaded" style="margin-bottom:8px;">🚀 Run All Fixes</button>
+      </div>
+
+      <div v-if="svgLoaded" class="section" style="margin-bottom:6px;">
+        <div class="row-tight" style="margin-bottom:4px;">
+          <label class="mini">Hoop:</label>
+          <select v-model.number="selectedHoopIdx" style="flex:1;font-size:11px;">
+            <optgroup v-for="g in hoopGroups" :key="g.label" :label="g.label">
+              <option v-for="h in g.hoops" :key="h.idx" :value="h.idx">{{h.name}}</option>
+            </optgroup>
+          </select>
+          <button @click="scaleToHoop" title="Scale design to fit selected hoop"
+            style="padding:2px 6px;font-size:10px;white-space:nowrap;" class="btn-ok">Scale to Fit</button>
+        </div>
+      </div>
+
+      <div v-if="!svgLoaded" style="color:var(--muted);font-size:11px;text-align:center;padding:20px;">Load an SVG to see optimizer results.</div>
+
+      <div v-for="check in optimizeChecks" :key="check.id" style="margin-bottom:6px;border-radius:4px;padding:7px 9px;border:1px solid;"
+        :style="{borderColor:check.ok?'#2a4a2a':check.severity==='error'?'#4a1a1a':'#4a3a0a',background:check.ok?'#111a11':check.severity==='error'?'#1a0a0a':'#1a1500'}">
+        <div style="display:flex;align-items:center;gap:7px;">
+          <span style="font-size:14px;">{{check.ok?'✅':check.severity==='error'?'❌':'⚠️'}}</span>
+          <span style="font-size:12px;font-weight:600;">{{check.label}}</span>
+          <button v-if="!check.ok" @click="runOptimizeStep(check.id)"
+            style="margin-left:auto;padding:2px 8px;font-size:10px;"
+            :class="check.severity==='error'?'btn-danger':'btn-ok'">Fix</button>
+        </div>
+        <div style="font-size:10px;color:var(--muted);margin-top:3px;padding-left:21px;">{{check.detail}}</div>
+      </div>
+    </div>
+
+    <!-- ══ COLORS ══ -->
+    <div v-if="activeTab==='colors'" class="tab-panel">
+      <!-- Combine Similar panel -->
+      <div class="section" style="background:#0a1a2a;border-radius:4px;padding:8px;margin-bottom:6px;">
+        <div class="sec-title" style="color:#8af;">⊕ Combine Similar Colors</div>
+        <label class="mini">Combine if distance ≤ {{colorsCombineDist}}</label>
+        <div class="row-tight" style="margin-bottom:5px;">
+          <input type="range" v-model.number="colorsCombineDist" min="1" max="50" style="flex:1;">
+          <span class="mini" style="width:28px;text-align:right;">{{colorsCombineDist}}</span>
+        </div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:5px;">
+          <span v-if="colorsCombinePreview.from>0">
+            {{colorsCombinePreview.from}} colors → <b style="color:#8f8">{{colorsCombinePreview.to}}</b> colors
+            <span style="color:#0cf;"> · <b style="color:#0cf;">cyan outlines</b> = paths that will merge</span>
+          </span>
+          <span v-else style="color:#555;">No SVG loaded.</span>
+        </div>
+        <button class="block btn-blue" @click="applyCombineSimilar" :disabled="!svgLoaded">⊕ Combine Now</button>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">Colors <span style="color:var(--muted);">({{colorList.length}})</span> <span style="color:var(--muted);font-size:9px;">— embroidery order ↓</span></div>
+        <div class="swatch-grid">
+          <div v-for="c in colorList" :key="c.hex" class="swatch-wrap" @contextmenu.prevent="onSwatchCtx($event,c.hex)">
+            <div class="swatch" :class="{sel:swatchSel.has(c.hex),'transp-mark':isTranspColor(c.hex)}"
+              :style="{background:c.hex==='none'?'transparent':c.hex, border: c.hex==='none'?'2px dashed #888':''}"
+              :title="`#${c.order} ${c.hex} (${c.count} paths)`"
+              @click="selectByColor(c.hex)"></div>
+            <div class="swatch-n" :title="`Thread #${c.order}`" style="font-weight:600;color:var(--accent);">{{c.order}}</div>
+            <div class="swatch-n">{{c.count}}</div>
+          </div>
+        </div>
+        <div style="font-size:9px;color:var(--muted);margin-top:3px;">Click=select · Right-click=options · Number=thread order</div>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">Transparency Color</div>
+        <div class="row-tight" style="margin-bottom:5px;">
+          <input type="color" v-model="transpColor">
+          <span class="mini">Treat as transparent</span>
+          <button @click="transpTolerance=Math.max(0,transpTolerance-5)" style="width:20px;padding:0;">-</button>
+          <span class="mini">±{{transpTolerance}}</span>
+          <button @click="transpTolerance=Math.min(80,transpTolerance+5)" style="width:20px;padding:0;">+</button>
+        </div>
+        <div class="row">
+          <button @click="deleteTransp" :disabled="!svgLoaded">🗑 Delete</button>
+          <button @click="hideTransp" :disabled="!svgLoaded">🚫 Hide</button>
+          <button @click="unhideAll" :disabled="!svgLoaded">👁 Unhide all</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">Palette Quantize</div>
+        <div class="swatch-grid" style="margin-bottom:5px;">
+          <div v-for="(c,i) in quantPal" :key="c" class="swatch-wrap">
+            <div class="swatch" :style="{background:c}" :title="c+' (click to remove)'" @click="quantPal.splice(i,1)"></div>
+          </div>
+        </div>
+        <div class="row-tight" style="margin-bottom:4px;">
+          <input type="color" v-model="addPalColor">
+          <button @click="addToPal">+ Add</button>
+          <button @click="quantPal=[]">Clear</button>
+          <button @click="loadStihlPal">STIHL</button>
+        </div>
+        <div class="row-tight" style="margin-bottom:3px;">
+          <label class="mini" style="flex:1;">Max distance: {{quantDist}}</label>
+          <input type="range" v-model.number="quantDist" min="0" max="100" style="flex:2;">
+        </div>
+        <button class="block btn-ok" @click="quantize" :disabled="!quantPal.length||!svgLoaded">⚡ Quantize!</button>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">Color Merge (recolor)</div>
+        <div class="row-tight" style="margin-bottom:5px;">
+          <label class="mini">From:</label><input type="color" v-model="mergeFrom">
+          <label class="mini">→ To:</label><input type="color" v-model="mergeTo">
+        </div>
+        <button class="block btn-ok" @click="doColorMerge" :disabled="!svgLoaded">⇒ Merge</button>
+      </div>
+    </div>
+
+    <!-- ══ LAYERS ══ -->
+    <div v-if="activeTab==='layers'" class="tab-panel">
+
+      <!-- Layer Builder section -->
+      <div class="section" style="background:#0a1a0a;border-radius:4px;padding:8px;margin-bottom:8px;">
+        <div class="sec-title" style="color:#8f8;">⬛ Embroidery Layer Builder</div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:6px;line-height:1.5;">
+          Organize paths into proper embroidery layer stacks.
+        </div>
+        <button class="block btn-ok" @click="buildLayersFromColors" :disabled="!svgLoaded" style="margin-bottom:5px;">🎨 Build Layers from Colors (darkest→lightest)</button>
+        <hr style="margin:5px 0;">
+        <div style="font-size:10px;color:var(--muted);margin-bottom:4px;">2-layer mode (Lüftungsgitter): base + detail on top</div>
+        <label class="mini" style="margin-bottom:3px;">Base color (auto if blank):</label>
+        <div class="row-tight" style="margin-bottom:5px;">
+          <select v-model="layerBuilderBaseColor" style="flex:1;">
+            <option value="">(auto — largest area)</option>
+            <option v-for="c in colorList" :key="c.hex" :value="c.hex">{{c.hex}} ({{c.count}} paths)</option>
+          </select>
+        </div>
+        <button class="block btn-ok" @click="make2LayerBGDetail" :disabled="!svgLoaded">⬛ Make 2-layer: Base + Detail</button>
+        <hr style="margin:7px 0 5px;">
+        <div class="sec-title" style="color:#8cf;margin-bottom:3px;">🌉 Bridge Holes</div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:6px;line-height:1.5;">
+          Converts paths with holes (letters, rings, complex shapes) into single continuous fills by adding thin connecting slits. No separate backing layer needed.
+        </div>
+        <label class="mini" style="display:flex;justify-content:space-between;margin-bottom:4px;">
+          <span>Slit width (px):</span><b>{{bridgeWidth}}</b>
+        </label>
+        <input type="range" v-model.number="bridgeWidth" min="0.5" max="8" step="0.5" style="width:100%;margin-bottom:5px;">
+        <div style="font-size:10px;margin-bottom:5px;" :style="{color:bridgeHoleCount>0?'#8cf':'var(--muted)'}">
+          {{selection.size?`${bridgeHoleCount} of ${selection.size} selected have holes`:'Select paths first'}}
+          <span v-if="totalHoleCount>0 && !selection.size" style="color:#8cf;">
+            ({{totalHoleCount}} total in SVG — <a href="#" @click.prevent="selectAllWithHoles" style="color:#4af;">select all</a>)
+          </span>
+        </div>
+        <div v-if="totalHoleCount>0 && selection.size===0" style="margin-bottom:4px;">
+          <button class="block" @click="selectAllWithHoles" style="font-size:10px;padding:3px 6px;">
+            🔍 Select all {{totalHoleCount}} paths with holes
+          </button>
+        </div>
+        <button class="block btn-ok" @click="bridgeSelectedHoles" :disabled="!bridgeHoleCount" style="background:#1a3a5a;border-color:#4af;">
+          🌉 Bridge Holes in {{bridgeHoleCount}} path(s)
+        </button>
+
+        <hr style="margin:8px 0 6px;">
+        <!-- ══ GRILLE LAYER BUILDER ══ -->
+        <div class="sec-title" style="color:#fc8;margin-bottom:3px;">🪟 Grille Layer Builder</div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:6px;line-height:1.5;">
+          Lasso-select grille slots + background → auto-detects BG/FG and merges to 2 paths: solid base + bridged perforated layer.
+        </div>
+        <!-- Auto-detected info or status -->
+        <div style="font-size:10px;margin-bottom:4px;line-height:1.5;" :style="{color:grilleSelInfo.ok?'#8f8':'var(--muted)'}">
+          {{grilleSelInfo.ok?grilleSelInfo.msg:(selection.size?grilleSelInfo.msg:'Lasso-select paths first')}}
+        </div>
+        <!-- BG/FG color preview when selection ready -->
+        <div v-if="grilleSelInfo.ok" style="display:flex;gap:6px;margin-bottom:5px;font-size:10px;align-items:center;">
+          <span style="color:var(--muted)">BG:</span>
+          <div :style="{width:'18px',height:'14px',background:grilleManualBgColor||grilleSelInfo.bgColor,border:'1px solid #555',borderRadius:'2px',flexShrink:0}"></div>
+          <span style="font-family:monospace;">{{grilleManualBgColor||grilleSelInfo.bgColor}}</span>
+          <span style="color:var(--muted);margin-left:4px;">FG:</span>
+          <div :style="{width:'18px',height:'14px',background:grilleManualFgColor||grilleSelInfo.fgColor,border:'1px solid #555',borderRadius:'2px',flexShrink:0}"></div>
+          <span style="font-family:monospace;">{{grilleManualFgColor||grilleSelInfo.fgColor}}</span>
+        </div>
+        <!-- Manual color override (collapsed by default) -->
+        <details v-if="grilleSelInfo.ok" style="margin-bottom:5px;">
+          <summary style="font-size:10px;color:var(--muted);cursor:pointer;">Override colors…</summary>
+          <div style="margin-top:4px;display:flex;gap:6px;align-items:center;font-size:10px;">
+            <label>BG:</label>
+            <input type="color" :value="grilleManualBgColor||grilleSelInfo.bgColor" @input="grilleManualBgColor=$event.target.value" style="width:36px;height:22px;cursor:pointer;">
+            <label style="margin-left:6px;">FG:</label>
+            <input type="color" :value="grilleManualFgColor||(grilleSelInfo.fgColors&&grilleSelInfo.fgColors[0])||grilleSelInfo.bgColor" @input="grilleManualFgColor=$event.target.value" style="width:36px;height:22px;cursor:pointer;">
+            <button @click="grilleManualBgColor='';grilleManualFgColor=''" style="font-size:9px;padding:2px 5px;margin-left:4px;">Reset</button>
+          </div>
+        </details>
+        <button class="block btn-ok" @click="makeGrilleLayer" :disabled="!grilleSelInfo.ok"
+          style="background:#2a1a00;border-color:#fc8;margin-bottom:4px;">
+          🪟 Make Grille Layer ({{grilleSelInfo.slots}} slots → 2 paths)
+        </button>
+        <hr style="margin:4px 0 4px;border-color:#333;">
+        <div style="font-size:10px;color:var(--muted);margin-bottom:3px;">Auto mode — detect slot clusters automatically:</div>
+        <button class="block" @click="detectGrilleGroups" :disabled="!svgLoaded"
+          style="font-size:10px;padding:3px 6px;margin-bottom:4px;">
+          🔍 Detect Grille Groups ({{grilleGroups.length}} found)
+        </button>
+        <div v-if="grilleGroups.length" style="max-height:80px;overflow-y:auto;margin-bottom:4px;">
+          <div v-for="(g,gi) in grilleGroups" :key="gi"
+            style="font-size:10px;padding:2px 4px;margin-bottom:2px;border-radius:3px;cursor:pointer;"
+            :style="{background:grilleGroupSel===gi?'#2a2a00':'#1a1a00',border:'1px solid '+(grilleGroupSel===gi?'#fc8':'#444')}"
+            @click="selectGrilleGroup(gi)">
+            <span :style="{display:'inline-block',width:'10px',height:'10px',background:g.color,borderRadius:'2px',marginRight:'3px',verticalAlign:'middle',border:'1px solid #555'}"></span>
+            Group {{gi+1}}: {{g.slots.length}} slots
+            <span v-if="g.fgColor&&g.fgColor!==g.color">
+              → <span :style="{display:'inline-block',width:'10px',height:'10px',background:g.fgColor,borderRadius:'2px',marginLeft:'2px',verticalAlign:'middle',border:'1px solid #555'}"></span>
+            </span>
+          </div>
+        </div>
+        <button v-if="grilleGroups.length" class="block btn-ok" @click="autoGrilleAll"
+          style="background:#2a1a00;border-color:#fc8;font-size:10px;">
+          ⚡ Auto-Apply to All {{grilleGroups.length}} Groups
+        </button>
+      </div>
+
+      <!-- Background Helper -->
+      <div class="section" style="background:#001a1a;border-radius:4px;padding:8px;margin-bottom:8px;">
+        <div class="sec-title" style="color:#0cf;margin-bottom:3px;">🖼 Background Helper</div>
+        <div class="row-tight" style="margin-bottom:4px;">
+          <label class="mini">Color:</label>
+          <input type="color" v-model="bgHelperColor" style="flex-shrink:0;">
+          <button @click="bgHelperColor=bgHelperAutoColor" style="font-size:10px;padding:2px 6px;">Auto</button>
+          <select v-model="bgHelperMode" style="width:80px;font-size:10px;">
+            <option value="viewbox">ViewBox</option>
+            <option value="bbox">Tight BBox</option>
+          </select>
+        </div>
+        <div class="row-tight" style="margin-bottom:4px;">
+          <label class="mini">Margin:</label>
+          <input type="range" v-model.number="bgHelperMargin" min="0" max="20" style="flex:1;">
+          <span class="mini" style="width:28px;text-align:right;">{{bgHelperMargin}}px</span>
+        </div>
+        <button class="block btn-ok" @click="addBackgroundRect" :disabled="!svgLoaded" style="background:#002a2a;border-color:#0cf;">🖼 Add Background</button>
+      </div>
+
+      <!-- Bridge-Connect & Merge -->
+      <div class="section" style="background:#1a1000;border-radius:4px;padding:8px;margin-bottom:8px;">
+        <div class="sec-title" style="color:#fa0;margin-bottom:3px;">🔗 Bridge-Connect & Merge</div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:6px;line-height:1.5;">
+          Connect same-color shapes with invisible thin bridges → one path per color.
+        </div>
+        <div class="row-tight" style="margin-bottom:4px;">
+          <label class="mini">Bridge width:</label>
+          <input type="range" v-model.number="bridgeWidth" min="0.1" max="3" step="0.1" style="flex:1;">
+          <span class="mini" style="width:36px;text-align:right;">{{bridgeWidth}}px</span>
+        </div>
+        <div class="row" style="margin-bottom:4px;">
+          <button class="btn-ok" @click="bridgeAndMergeSelected" :disabled="selection.size<2">🔗 Bridge Selection</button>
+          <button @click="bridgeAndMergeByColor" :disabled="!svgLoaded">🔗 All Colors</button>
+        </div>
+        <button class="block" @click="addBgAndBridgeMerge" :disabled="!svgLoaded" style="font-size:11px;padding:5px;background:#2a1800;border-color:#fa0;">
+          ⚡ BG + Bridge-Merge + Layers
+        </button>
+      </div>
+
+      <div class="row" style="margin-bottom:4px;">
+        <button @click="showNewLayerModal=true" :disabled="!svgLoaded">+ New</button>
+        <button @click="deleteLayer" :disabled="!svgLoaded">🗑 Del</button>
+        <button @click="showAllLayers" :disabled="!svgLoaded">👁 All</button>
+        <button @click="autoGroupByColorNow" :disabled="!svgLoaded">🎨 Group by Color</button>
+      </div>
+      <div class="row-tight" style="margin-bottom:8px;">
+        <label class="mini">Target layers:</label>
+        <input type="number" v-model.number="targetLayerCount" min="1" max="20" style="width:44px;">
+        <button @click="mergeToNLayers" :disabled="!svgLoaded" style="flex:1;">⇒ Merge to N layers</button>
+      </div>
+      <div v-if="!layers.length" style="color:var(--muted);font-size:11px;">No layers.</div>
+      <div v-for="(l,i) in layers" :key="i" class="layer-row" @click="selectLayer(i)">
+        <span class="layer-eye" @click.stop="toggleLayer(i)" :title="l.visible?'Hide':'Show'">{{l.visible?'👁':'🚫'}}</span>
+        <span class="layer-dot" :style="{background:layerDomColor(i)||'#444',width:'14px',height:'14px',borderRadius:'3px',border:'1px solid #666',flexShrink:0}"></span>
+        <span class="layer-name" :title="l.name">{{l.name}}</span>
+        <span class="layer-n" style="font-weight:600;min-width:22px;text-align:right;">{{layerPathCount(i)}}</span>
+        <button @click.stop="soloLayer(i)" style="width:28px;height:18px;padding:0;font-size:9px;background:#1a1a2a;border-color:#445;" title="Solo this layer">S</button>
+        <button @click.stop="moveLayerUp(i)" :disabled="i===0" style="width:18px;height:18px;padding:0;font-size:9px;" title="Move up">↑</button>
+        <button @click.stop="moveLayerDown(i)" :disabled="i===layers.length-1" style="width:18px;height:18px;padding:0;font-size:9px;" title="Move down">↓</button>
+      </div>
+    </div>
+
+    <!-- ══ STATS ══ -->
+    <div v-if="activeTab==='stats'" class="tab-panel">
+      <button @click="refreshStats" :disabled="!svgLoaded" style="margin-bottom:8px;">↺ Refresh</button>
+      <div v-if="!statsData" style="color:var(--muted);">Load an SVG.</div>
+      <div v-else class="stats-block">
+        <b>Paths:</b> {{statsData.paths}} &nbsp;
+        <b>Colors:</b> {{statsData.colors}} &nbsp;
+        <b>Layers:</b> {{statsData.layerCount}}<br>
+        <b>Max stack depth:</b> <span :style="{color:statsData.maxDepth>2?'#f88':'#8f8'}">{{statsData.maxDepth}}</span><br>
+        <b>Avg depth:</b> {{statsData.avgDepth}}<br>
+        <b>Area ≥2 layers:</b> <span :style="{color:statsData.pct2>5?'#f88':'#8f8'}">{{statsData.pct2}}%</span><br>
+        <b>Area ≥3 layers:</b> <span :style="{color:statsData.pct3>0?'#f88':'#8f8'}">{{statsData.pct3}}%</span>
+        <pre id="heatmap">{{statsData.heatmap}}</pre>
+      </div>
+
+      <hr>
+      <div class="sec-title" style="margin-top:4px;">Embroidery Checklist</div>
+      <div v-if="!embroideryChecks.length" style="color:var(--muted);font-size:11px;">No SVG loaded.</div>
+      <div v-for="c in embroideryChecks" :key="c.label" class="check-item">
+        <span class="check-icon">{{c.ok?'✅':'⚠️'}}</span>
+        <div>
+          <div style="font-weight:600;">{{c.label}}</div>
+          <div style="font-size:10px;color:var(--muted);">{{c.detail}}</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /tab-body -->
+  <div id="resize-h" @mousedown.prevent="startResize"></div>
+</div><!-- /sidebar -->
+
+<!-- ═══ CANVAS ═══ -->
+<div id="canvas-wrap" ref="canvasWrap"
+  @wheel.prevent="onWheel"
+  @mousedown="onCanvasDown"
+  @mousemove="onCanvasMove"
+  @mouseup="onCanvasUp"
+  @mouseleave="onCanvasUp"
+  @contextmenu.prevent
+  @dragover.prevent
+  @drop.prevent="onDrop"
+  @click="onCanvasBgClick">
+
+  <div id="bg-layer" :style="bgStyle"></div>
+
+  <div id="svg-mount" ref="svgMount" :style="mountTransform"></div>
+
+  <canvas id="lasso-cv" ref="lassoCv" :style="{pointerEvents: tool==='lasso'?'auto':'none'}"></canvas>
+
+  <!-- BG buttons -->
+  <div id="bg-btns">
+    <button v-for="b in bgOptions" :key="b.id" class="bg-btn" :class="{active:bgMode===b.id}" :style="b.btnStyle" :title="b.label" @click="bgMode=b.id"></button>
+  </div>
+
+  <!-- Zoom buttons -->
+  <div id="zoom-btns">
+    <button @click="setZoom(zoom*1.3)">+</button>
+    <button @click="fitToView">⊡</button>
+    <button @click="setZoom(zoom/1.3)">−</button>
+  </div>
+
+  <!-- Quick-action bar -->
+  <div v-if="svgLoaded" id="quick-bar">
+    <button class="btn-accent" @click="runStihlPreset" :disabled="autoRunning" title="Delete green BG, snap to STIHL 6-color palette, run auto simplify">⚡ STIHL Preset</button>
+    <button @click="fitToView" title="F">⊡ Fit</button>
+    <button :class="{['btn-active']:tool==='lasso'}" @click="toggleTool('lasso')" title="L">🔲 Lasso</button>
+    <button @click="undo" :disabled="!undoStack.length" title="⌘Z">↩ Undo</button>
+    <button @click="exportSVG(false)" class="btn-blue" title="Download SVG">⬇ Export</button>
+    <button class="btn-ok" @click="addBgAndBridgeMerge" :disabled="!svgLoaded||autoRunning" title="Add background, bridge-merge all colors, build layers">⚡ BG+Merge</button>
+  </div>
+
+  <!-- Drop hint -->
+  <div v-if="!svgLoaded" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:#444;pointer-events:none;">
+    <div style="font-size:32px;margin-bottom:8px;">📄</div>
+    <div style="font-size:18px;font-weight:600;margin-bottom:5px;">Drop SVG here or click Load</div>
+    <div style="font-size:11px;color:#666;">Try posterized-2.svg · then click ⚡ BG+Merge to auto-process</div>
+    <div style="font-size:10px;color:#555;margin-top:8px;">Space+drag=pan · scroll=zoom · right-drag=pan · L=lasso · A=all</div>
+  </div>
+
+  <!-- Status bar -->
+  <div id="status">
+    <span>{{statusMsg}}</span>
+    <span class="hi">{{statusHi}}</span>
+    <span style="margin-left:auto;color:var(--muted);font-size:10px;">L=lasso · A=all · Del=delete · F=fit · Space+drag=pan · ⌘Z/⌘⇧Z</span>
+    <span style="margin-left:12px;">{{Math.round(zoom*100)}}% · {{svgW}}×{{svgH}}</span>
+    <span v-if="svgLoaded" style="margin-left:6px;color:var(--muted);font-size:10px;">{{designWidthMM}}×{{designHeightMM.toFixed(0)}}mm</span>
+  </div>
+</div>
+
+<!-- Tooltip -->
+<div id="tip" ref="tip"></div>
+
+<!-- ── Recolor modal ── -->
+<div class="modal-bg" v-if="showRecolorModal">
+  <div class="modal">
+    <h3>Recolor {{selection.size}} path(s)</h3>
+    <label>New fill</label>
+    <input type="color" v-model="recolorVal" style="width:100%;height:36px;">
+    <div class="modal-btns">
+      <button @click="showRecolorModal=false">Cancel</button>
+      <button class="ok" @click="applyRecolor">Apply</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── New layer modal ── -->
+<div class="modal-bg" v-if="showNewLayerModal">
+  <div class="modal">
+    <h3>New Layer</h3>
+    <label>Name</label>
+    <input type="text" v-model="newLayerName" @keyup.enter="createLayer">
+    <div class="modal-btns">
+      <button @click="showNewLayerModal=false">Cancel</button>
+      <button class="ok" @click="createLayer">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Move to layer modal ── -->
+<div class="modal-bg" v-if="showToLayerModal">
+  <div class="modal">
+    <h3>Move {{selection.size}} path(s) to layer</h3>
+    <label>Target layer</label>
+    <select v-model="toLayerIdx">
+      <option v-for="(l,i) in layers" :key="i" :value="i">{{l.name}} ({{layerPathCount(i)}})</option>
+    </select>
+    <div class="modal-btns">
+      <button @click="showToLayerModal=false">Cancel</button>
+      <button class="ok" @click="moveToLayer">Move</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Context menu ── -->
+<div id="ctx" ref="ctxMenu" @click.stop>
+  <div v-for="(item,i) in ctxItems" :key="i">
+    <div v-if="item==='-'" class="ctx-sep"></div>
+    <div v-else class="ctx-item" @click="item.fn();hideCtx()">{{item.label}}</div>
+  </div>
+</div>
+
+</div><!-- /app -->
+
+<script>
+const { createApp, reactive, ref, computed, watch, nextTick, onMounted } = Vue;
+
+// ═══════════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════════
+const NS = 'http://www.w3.org/2000/svg';
+const INK = 'http://www.inkscape.org/namespaces/inkscape';
+
+function normHex(c) {
+  c = (c||'').trim().toLowerCase();
+  const named={black:'#000000',white:'#ffffff',red:'#ff0000',green:'#008000',blue:'#0000ff',none:'none'};
+  if(named[c]) return named[c];
+  if(c.startsWith('#')&&c.length===4) return '#'+c[1]+c[1]+c[2]+c[2]+c[3]+c[3];
+  if(c.startsWith('rgb')){const m=c.match(/\d+/g);if(m&&m.length>=3)return '#'+m.slice(0,3).map(n=>parseInt(n).toString(16).padStart(2,'0')).join('');}
+  return c||'none';
+}
+
+function hexToRGB(h){
+  if(!h||h==='none') return null;
+  h=h.replace('#','');
+  if(h.length===3) h=h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+  if(h.length!==6) return null;
+  return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)];
+}
+
+function rgbAvg(a,b){
+  const ra=hexToRGB(a),rb=hexToRGB(b);
+  if(!ra||!rb) return a;
+  return '#'+[0,1,2].map(i=>Math.round((ra[i]+rb[i])/2).toString(16).padStart(2,'0')).join('');
+}
+
+function colorDist(a,b){
+  const ra=hexToRGB(a),rb=hexToRGB(b);
+  if(!ra||!rb) return 999;
+  // Use perceived color distance (weighted Euclidean, CIE approximation)
+  const dr=ra[0]-rb[0], dg=ra[1]-rb[1], db=ra[2]-rb[2];
+  const rm=(ra[0]+rb[0])/2;
+  return Math.sqrt((2+rm/256)*dr*dr + 4*dg*dg + (2+(255-rm)/256)*db*db);
+}
+
+function resolvedFill(el, svgRoot){
+  let f=el.getAttribute('fill')||el.style.fill||'';
+  if(!f||f==='inherit'){
+    let p=el.parentElement;
+    while(p&&p!==svgRoot){const pf=p.getAttribute('fill');if(pf&&pf!=='inherit'){f=pf;break;}p=p.parentElement;}
+  }
+  return normHex(f||'#000000');
+}
+
+function getPathD(el){
+  if(el.tagName==='path') return el.getAttribute('d')||'';
+  if(el.tagName==='rect'){
+    const x=+el.getAttribute('x')||0,y=+el.getAttribute('y')||0,
+          w=+el.getAttribute('width')||0,h=+el.getAttribute('height')||0,
+          rx=+el.getAttribute('rx')||0;
+    if(rx) return `M ${x+rx} ${y} L ${x+w-rx} ${y} A ${rx} ${rx} 0 0 1 ${x+w} ${y+rx} L ${x+w} ${y+h-rx} A ${rx} ${rx} 0 0 1 ${x+w-rx} ${y+h} L ${x+rx} ${y+h} A ${rx} ${rx} 0 0 1 ${x} ${y+h-rx} L ${x} ${y+rx} A ${rx} ${rx} 0 0 1 ${x+rx} ${y} Z`;
+    return `M ${x} ${y} L ${x+w} ${y} L ${x+w} ${y+h} L ${x} ${y+h} Z`;
+  }
+  return '';
+}
+
+function closeHolesD(d){
+  const sub=d.split(/(?<=Z)\s*(?=M)/i);
+  return sub.length>1?sub[0].trim():d;
+}
+
+function ptInPoly(x,y,poly){
+  let inside=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const xi=poly[i].x,yi=poly[i].y,xj=poly[j].x,yj=poly[j].y;
+    if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi)) inside=!inside;
+  }
+  return inside;
+}
+
+// Rough bounding box area from path element
+function elArea(el){
+  try{const r=el.getBoundingClientRect();return r.width*r.height;}catch(e){return 0;}
+}
+
+// Set fill on element, clearing inline style.fill so attr wins (fixes CSS fill override bug)
+function setElFill(el, color){
+  el.setAttribute('fill', color);
+  el.style.fill = '';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// VUE APP
+// ═══════════════════════════════════════════════════════════════
+createApp({
+setup(){
+  // ── DOM refs ──
+  const fileInput=ref(null);
+  const canvasWrap=ref(null);
+  const svgMount=ref(null);
+  const lassoCv=ref(null);
+  const tip=ref(null);
+  const ctxMenu=ref(null);
+
+  // ── SVG state ──
+  const svgLoaded=ref(false);
+  const svgEl=ref(null);    // the live <svg> element
+  let svgW_=0, svgH_=0;
+  const svgW=ref(0),svgH=ref(0);
+
+  // ── Design Size & Ruler ──
+  const designWidthMM=ref(100);
+  const pxToMM=computed(()=>svgW.value>0?designWidthMM.value/svgW.value:1);
+  const designHeightMM=computed(()=>svgH.value*pxToMM.value);
+
+  // ── Simplify ──
+  const simplifyEpsilon=ref(1.5);
+
+  // ── Background Helper ──
+  const bgHelperColor=ref('#1b1b1b');
+  const bgHelperMargin=ref(2);
+  const bgHelperMode=ref('viewbox');
+
+  // ── Hoop Presets ──
+  const HOOP_PRESETS=[
+    // Brother PR680W — Standard (included)
+    {name:'12×8″ XL (300×200mm)',w:300,h:200,group:'PR680W Standard'},
+    {name:'7×5″ L (180×130mm)',w:180,h:130,group:'PR680W Standard'},
+    {name:'4×4″ M (100×100mm)',w:100,h:100,group:'PR680W Standard'},
+    {name:'2.4×1.6″ S (60×40mm)',w:60,h:40,group:'PR680W Standard'},
+    // Brother PR680W — Optional accessories
+    {name:'Quilt 8×8″ (200×200mm)',w:200,h:200,group:'PR680W Optional'},
+    {name:'Cap (130×60mm)',w:130,h:60,group:'PR680W Optional'},
+    {name:'Cylinder (90×80mm)',w:90,h:80,group:'PR680W Optional'},
+    {name:'Clamp S (45×24mm)',w:45,h:24,group:'PR680W Optional'},
+    {name:'Round ∅160mm',w:160,h:160,group:'PR680W Optional'},
+    {name:'Round ∅130mm',w:130,h:130,group:'PR680W Optional'},
+    {name:'Round ∅100mm',w:100,h:100,group:'PR680W Optional'},
+    // Generic
+    {name:'6×10″ (160×260mm)',w:160,h:260,group:'Generic'},
+  ];
+  const selectedHoopIdx=ref(1);
+  const paths=ref([]);      // [{el, fill, layerIdx}]
+  const layers=ref([]);     // [{el, name, visible}]
+  const selection=reactive(new Set());
+  const hiddenColors=reactive(new Set());
+
+  // ── UI state ──
+  const activeTab=ref('tools');
+  const tabs=[
+    {id:'tools',label:'Tools'},
+    {id:'auto',label:'Auto'},
+    {id:'optimize',label:'Optimize'},
+    {id:'colors',label:'Colors'},
+    {id:'layers',label:'Layers'},
+    {id:'stats',label:'Stats'},
+  ];
+  const statusMsg=ref('Drop an SVG or click Load');
+  const statusHi=ref('');
+
+  // ── Tool ──
+  const tool=ref(null);
+  const lassoMode=ref('replace'); // add|subtract|replace
+  const lassoColorFilter=reactive(new Set());
+  const lastSelectWasLasso=ref(false);
+  const lassoMergeColors=reactive(new Set());
+  const lassoMergeTarget=ref('#1b1b1b');
+
+  // ── Zoom/pan ──
+  const zoom=ref(1);
+  const panX=ref(0),panY=ref(0);
+  const mountTransform=computed(()=>`transform:translate(${panX.value}px,${panY.value}px) scale(${zoom.value})`);
+
+  // ── BG ──
+  const bgMode=ref('checker');
+  const bgOptions=[
+    {id:'checker',label:'Checker',btnStyle:'background:conic-gradient(#555 25%,#333 0 50%,#555 0 75%,#333 0) 0 0/10px 10px;'},
+    {id:'white',label:'White',btnStyle:'background:#f8f8f8;'},
+    {id:'black',label:'Black',btnStyle:'background:#111;'},
+    {id:'gray',label:'Gray',btnStyle:'background:#666;'},
+    {id:'fabric',label:'Fabric',btnStyle:'background:#e8d8c0;'},
+  ];
+  const bgStyle=computed(()=>{
+    const m={
+      checker:'repeating-conic-gradient(#484848 0% 25%, #2e2e2e 0% 50%) 0 0 / 20px 20px',
+      white:'#f8f8f8',black:'#111',gray:'#666',
+      fabric:'repeating-linear-gradient(45deg,#e8d8c0,#e8d8c0 10px,#ddd0b8 10px,#ddd0b8 20px)',
+    };
+    return {background:m[bgMode.value]||'#111'};
+  });
+
+  // ── Colors ──
+  const colorList=computed(()=>{
+    const c={};
+    const order={};
+    let seq=0;
+    paths.value.forEach(p=>{
+      if(!(p.fill in order)) order[p.fill]=++seq;
+      c[p.fill]=(c[p.fill]||0)+1;
+    });
+    // Sort by first-appearance order (embroidery machine thread order)
+    return Object.entries(c).sort((a,b)=>(order[a[0]]||0)-(order[b[0]]||0)).map(([hex,count])=>({hex,count,order:order[hex]||0}));
+  });
+  const colorCounts=computed(()=>{
+    const c={};paths.value.forEach(p=>{c[p.fill]=(c[p.fill]||0)+1;});return c;
+  });
+  const swatchSel=computed(()=>{
+    const s=new Set();[...selection].forEach(i=>{if(paths.value[i])s.add(paths.value[i].fill);});return s;
+  });
+  const selColors=computed(()=>[...new Set([...selection].map(i=>paths.value[i]?.fill).filter(Boolean))]);
+  const transpColor=ref('#0bed09');
+  const transpTolerance=ref(15);
+
+  // ── Palette quantize ──
+  const quantPal=ref([]);
+  const quantDist=ref(30);
+  const addPalColor=ref('#1b1b1b');
+
+  // ── Color merge ──
+  const mergeFrom=ref('#000000');
+  const mergeTo=ref('#1b1b1b');
+
+  // ── Auto mode ──
+  const autoTarget=ref(50);
+  const autoMaxDist=ref(20);
+  const autoMinArea=ref(50);
+  const autoDeleteTiny=ref(true);
+  const autoGroupByColor=ref(false);
+  const autoRunning=ref(false);
+  const autoProgress=ref(0);
+  const autoLog=ref([]);
+
+  // ── Similar merge ──
+  const similarDist=ref(10);
+  const similarPreview=ref([]);
+
+  // ── Modals ──
+  const showRecolorModal=ref(false);
+  const recolorVal=ref('#1b1b1b');
+  const showNewLayerModal=ref(false);
+  const newLayerName=ref('New Layer');
+  const showToLayerModal=ref(false);
+  const toLayerIdx=ref(0);
+
+  // ── Context menu ──
+  const ctxItems=ref([]);
+
+  // ── Stats ──
+  const statsData=ref(null);
+  const embroideryChecks=ref([]);
+
+  // ── Background Helper computed ──
+  const bgHelperAutoColor=computed(()=>{
+    if(!paths.value.length) return '#1b1b1b';
+    const areaByColor={};
+    paths.value.forEach(p=>{
+      if(p.fill==='none') return;
+      try{ const bb=p.el.getBBox(); areaByColor[p.fill]=(areaByColor[p.fill]||0)+bb.width*bb.height; }catch(e){}
+    });
+    return Object.entries(areaByColor).sort((a,b)=>b[1]-a[1])[0]?.[0]||'#1b1b1b';
+  });
+
+  // ── Hoop computed ──
+  const selectedHoop=computed(()=>HOOP_PRESETS[selectedHoopIdx.value]||HOOP_PRESETS[1]);
+  const hoopGroups=computed(()=>{
+    const groups=[],map={};
+    HOOP_PRESETS.forEach((h,i)=>{
+      const g=h.group||'Other';
+      if(!map[g]){ map[g]={label:g,hoops:[]}; groups.push(map[g]); }
+      map[g].hoops.push({...h,idx:i});
+    });
+    return groups;
+  });
+  const fitsInHoop=computed(()=>{
+    const h=selectedHoop.value;
+    if(!h||!h.w||!h.h) return true;
+    const dw=designWidthMM.value,dh=designHeightMM.value;
+    // Check both orientations (hoop can be rotated)
+    return (dw<=h.w && dh<=h.h)||(dw<=h.h && dh<=h.w);
+  });
+  function scaleToHoop(){
+    const h=selectedHoop.value;
+    if(!h||!h.w||!h.h||!svgLoaded.value) return;
+    pushUndo();
+    const dw=designWidthMM.value,dh=designHeightMM.value;
+    if(dw<=0||dh<=0) return;
+    // Try both hoop orientations, pick the one that maximises the design
+    const s1=Math.min(h.w/dw,h.h/dh);
+    const s2=Math.min(h.h/dw,h.w/dh);
+    const scale=Math.max(s1,s2);
+    if(Math.abs(scale-1)<0.001){ statusMsg.value='Design already fits perfectly.'; return; }
+    designWidthMM.value=+(dw*scale).toFixed(1);
+    const dir=scale<1?'down':'up';
+    statusMsg.value=`Scaled ${dir} to ${designWidthMM.value}×${designHeightMM.value.toFixed(0)}mm to fit ${h.name}`;
+  }
+
+  // ── Gradient count ──
+  const gradientPaths=computed(()=>paths.value.filter(p=>(p.el.getAttribute('fill')||'').startsWith('url(')).length);
+
+  // ── Undo/Redo ──
+  const undoStack=ref([]);
+  const redoStack=ref([]);
+
+  // ── Fix Issues mode ──
+  const fixDeleteTiny=ref(true);
+  const fixTinyArea=ref(50);
+  const fixDeleteNone=ref(true);
+  const fixNormalizeStrokes=ref(true);
+  const fixClosePaths=ref(true);
+  const fixMergeSameColor=ref(false);
+  const fixRemoveDupes=ref(true);
+  const fixLog=ref([]);
+  const fixRunning=ref(false);
+
+  // ── Add Outline ──
+  const outlineWidth=ref(3);
+  const outlineColor=ref('#1b1b1b');
+  const outlineExpand=ref(false);
+
+  // ── DOM mutation version counter — bump to force computed re-eval ──
+  const domVersion=ref(0);
+  function bumpDom(){ domVersion.value++; }
+
+  // ── Colors tab: Combine Similar ──
+  const colorsCombineDist=ref(8);
+  const colorsCombinePreview=computed(()=>{
+    if(!paths.value.length) return {from:0,to:0};
+    const counts={};
+    paths.value.forEach(p=>{ if(p.fill!=='none') counts[p.fill]=(counts[p.fill]||0)+1; });
+    const colors=Object.keys(counts);
+    const maxD=colorsCombineDist.value*2.21;
+    const parent={};
+    function find(x){ return parent[x]===undefined?x:(parent[x]=find(parent[x])); }
+    function unite(a,b){ const pa=find(a),pb=find(b); if(pa!==pb) parent[pb]=pa; }
+    for(let i=0;i<colors.length;i++)
+      for(let j=i+1;j<colors.length;j++)
+        if(colorDist(colors[i],colors[j])<=maxD) unite(colors[i],colors[j]);
+    const reps=new Set(colors.map(c=>find(c)));
+    return {from:colors.length,to:reps.size};
+  });
+
+  // ── Remove & Fill Hole ──
+  const fillHoleDetected=ref(null); // {color, hex}
+  const fillHoleTargetIdx=ref(-1);
+
+  // ── Auto tab: live similar-pair count ──
+  const similarLiveCount=computed(()=>{
+    if(!paths.value.length) return 0;
+    const counts={};
+    paths.value.forEach(p=>{ if(p.fill!=='none') counts[p.fill]=(counts[p.fill]||0)+1; });
+    const colors=Object.keys(counts);
+    const maxD=similarDist.value*2.21;
+    let pairs=0;
+    for(let i=0;i<colors.length;i++)
+      for(let j=i+1;j<colors.length;j++)
+        if(colorDist(colors[i],colors[j])<=maxD) pairs++;
+    return pairs;
+  });
+
+  // ── Auto mode extra options ──
+  const autoMergeSameColor=ref(true);
+  const autoCloseHolesBase=ref(false);
+  const autoBridgeConnect=ref(false);
+  const autoBridgeHoles=ref(false);
+  const autoBuildLayers=ref(false);
+
+  // ── Merge to N layers ──
+  const targetLayerCount=ref(6);
+
+  // ── Remove small paths (Tools tab) ──
+  const removeSmallArea=ref(50);
+  const removeSmallCount=computed(()=>paths.value.filter(p=>elArea(p.el)<removeSmallArea.value).length);
+
+  // ── Layer builder config ──
+  const layerBuilderBaseColor=ref('');
+
+  // ── Sidebar resize ──
+  const sidebarW=ref(290);
+  let resizing_=false,resizeStart_=0,resizeW_=0;
+
+  // ══════════════════════════════════════════════════════════════
+  // LOAD SVG
+  // ══════════════════════════════════════════════════════════════
+  function triggerLoad(){ fileInput.value.click(); }
+  function onFileChange(e){ const f=e.target.files[0]; if(f) readFile(f); e.target.value=''; }
+  function onDrop(e){ const f=e.dataTransfer.files[0]; if(f&&f.name.endsWith('.svg')) readFile(f); }
+
+  function readFile(file){
+    const r=new FileReader();
+    r.onload=e=>loadSVGText(e.target.result, file.name);
+    r.readAsText(file);
+  }
+
+  function loadSVGText(text, name){
+    const parser=new DOMParser();
+    const doc=parser.parseFromString(text,'image/svg+xml');
+    const root=doc.documentElement;
+    if(root.tagName!=='svg'){alert('Not a valid SVG.');return;}
+
+    if(!root.getAttribute('viewBox')){
+      const w=parseFloat(root.getAttribute('width'))||800;
+      const h=parseFloat(root.getAttribute('height'))||600;
+      root.setAttribute('viewBox',`0 0 ${w} ${h}`);
+    }
+    const vb=root.getAttribute('viewBox').split(/[\s,]+/).map(Number);
+    svgW.value=vb[2]; svgH.value=vb[3];
+    root.setAttribute('width',vb[2]); root.setAttribute('height',vb[3]);
+    root.style.overflow='visible';
+
+    // insert preview bg
+    const bg=document.createElementNS(NS,'rect');
+    bg.id='__bg'; bg.setAttribute('x',0); bg.setAttribute('y',0);
+    bg.setAttribute('width',vb[2]); bg.setAttribute('height',vb[3]);
+    bg.setAttribute('fill','none'); bg.setAttribute('pointer-events','none');
+    root.insertBefore(bg,root.firstChild);
+
+    svgMount.value.innerHTML='';
+    svgMount.value.appendChild(root);
+    svgEl.value=root;
+    svgLoaded.value=true;
+
+    undoStack.value=[]; redoStack.value=[];
+    selection.clear();
+    lassoColorFilter.clear(); lassoMergeColors.clear();
+    lastSelectWasLasso.value=false;
+    autoLog.value=[];
+    fixLog.value=[];
+    similarPreview.value=[];
+    statsData.value=null;
+    fillHoleDetected.value=null;
+    fillHoleTargetIdx.value=-1;
+
+    collectPaths();
+    collectLayers();
+    fitToView();
+    statusMsg.value=`${name||'(unnamed)'} · ${paths.value.length} paths · ${colorList.value.length} colors`;
+    statusHi.value='';
+    runEmbroideryChecks();
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // COLLECT
+  // ══════════════════════════════════════════════════════════════
+  // Track active event abort controller so collectPaths can re-register without duplicates
+  let pathEventsAC_=null;
+
+  function collectPaths(){
+    // Abort previous listener set to avoid duplicate handlers
+    if(pathEventsAC_){ pathEventsAC_.abort(); }
+    pathEventsAC_=new AbortController();
+    const sig=pathEventsAC_.signal;
+
+    paths.value=[];
+    if(!svgEl.value) return;
+    const tags='path,rect,circle,ellipse,polygon,polyline,text,use';
+    svgEl.value.querySelectorAll(tags).forEach((el,i)=>{
+      if(el.id==='__bg') return;
+      const fill=resolvedFill(el,svgEl.value);
+      let layerIdx=-1;
+      layers.value.forEach((l,li)=>{if(l.el.contains(el))layerIdx=li;});
+      el.dataset.pidx=String(paths.value.length);
+      el.style.cursor='pointer';
+      el.setAttribute('data-sel','0');
+      el.addEventListener('click',onPathClick,{passive:true,signal:sig});
+      el.addEventListener('mouseenter',onPathEnter,{passive:true,signal:sig});
+      el.addEventListener('mouseleave',onPathLeave,{passive:true,signal:sig});
+      el.addEventListener('contextmenu',onPathCtx,{signal:sig});
+      paths.value.push({el,fill,layerIdx});
+    });
+  }
+
+  function collectLayers(){
+    layers.value=[];
+    if(!svgEl.value) return;
+    svgEl.value.querySelectorAll(':scope > g').forEach((g,i)=>{
+      const name=g.getAttributeNS(INK,'label')||g.getAttribute('id')||`Group ${i+1}`;
+      layers.value.push({el:g,name,visible:g.style.display!=='none'});
+    });
+    if(!layers.value.length){
+      layers.value.push({el:svgEl.value,name:'Root',visible:true});
+    }
+    // re-assign layerIdx in paths
+    paths.value.forEach(p=>{
+      p.layerIdx=-1;
+      layers.value.forEach((l,li)=>{if(l.el.contains(p.el))p.layerIdx=li;});
+    });
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // PATH EVENTS
+  // ══════════════════════════════════════════════════════════════
+  function onPathClick(e){
+    if(tool.value==='lasso') return;
+    e.stopPropagation();
+    const idx=parseInt(e.currentTarget.dataset.pidx);
+    if(isNaN(idx)) return;
+    lastSelectWasLasso.value=false;
+    if(tool.value==='pick'){
+      const color=paths.value[idx].fill;
+      paths.value.forEach((_,i)=>{if(paths.value[i].fill===color)selection.add(i);});
+    } else if(e.shiftKey||e.metaKey||e.ctrlKey){
+      selection.has(idx)?selection.delete(idx):selection.add(idx);
+    } else {
+      selection.clear(); selection.add(idx);
+    }
+    updateHighlights();
+  }
+
+  function onPathEnter(e){
+    const idx=parseInt(e.currentTarget.dataset.pidx);
+    if(isNaN(idx)) return;
+    const p=paths.value[idx];
+    if(!p) return;
+    const t=tip.value;
+    t.style.display='block';
+    const layName=p.layerIdx>=0?layers.value[p.layerIdx]?.name:'—';
+    t.innerHTML=`<b>${e.currentTarget.tagName}</b> #${idx}<br>fill <span style="display:inline-block;width:9px;height:9px;background:${p.fill};border:1px solid #888;vertical-align:middle"></span> ${p.fill}<br>layer: ${layName}`;
+    try{
+      const bb=e.currentTarget.getBBox();
+      const wMM=(bb.width*pxToMM.value).toFixed(1), hMM=(bb.height*pxToMM.value).toFixed(1);
+      const minMM=Math.min(bb.width,bb.height)*pxToMM.value;
+      t.innerHTML+=`<br>${wMM}×${hMM}mm`;
+      if(minMM<0.5) t.innerHTML+=' <span style="color:#f88;">⚠ too narrow</span>';
+      else if(minMM<1.5) t.innerHTML+=' <span style="color:#fa0;">→ satin</span>';
+    }catch(e2){}
+  }
+  function onPathLeave(){ if(tip.value) tip.value.style.display='none'; }
+
+  function onPathCtx(e){
+    e.preventDefault(); e.stopPropagation();
+    const idx=parseInt(e.currentTarget.dataset.pidx);
+    if(!isNaN(idx)&&!selection.has(idx)){ selection.clear(); selection.add(idx); updateHighlights(); }
+    ctxItems.value=[
+      {label:'Close holes',fn:()=>closeHoles()},
+      {label:'Set fill=none',fn:()=>setTransparent()},
+      {label:'Recolor…',fn:()=>{showRecolorModal.value=true;}},
+      {label:'Merge paths (combine d)',fn:()=>mergePaths()},
+      '-',
+      {label:'Move forward (])',fn:()=>moveSelectionUp()},
+      {label:'Move back ([)',fn:()=>moveSelectionDown()},
+      '-',
+      {label:'Select all same color',fn:()=>{
+        const c=paths.value[idx]?.fill;
+        if(c) paths.value.forEach((_,i)=>{if(paths.value[i].fill===c)selection.add(i);});
+        updateHighlights();
+      }},
+      {label:'Delete',fn:()=>deleteSelected()},
+    ];
+    showCtx(e.clientX,e.clientY);
+  }
+
+  document.addEventListener('mousemove',e=>{
+    if(tip.value?.style.display==='block'){
+      tip.value.style.left=(e.clientX+13)+'px';
+      tip.value.style.top=(e.clientY+13)+'px';
+    }
+  });
+
+  function updateHighlights(){
+    paths.value.forEach((p,i)=>{
+      p.el.setAttribute('data-sel', selection.has(i)?'1':'0');
+    });
+  }
+
+  function onCanvasBgClick(e){
+    if(e.target===canvasWrap.value||e.target.id==='bg-layer'||e.target===svgEl.value||e.target.id==='__bg'){
+      selection.clear(); updateHighlights();
+    }
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // SELECTION HELPERS
+  // ══════════════════════════════════════════════════════════════
+  function selectAll(){
+    paths.value.forEach((_,i)=>{ if(!hiddenColors.has(paths.value[i].fill)) selection.add(i); });
+    lastSelectWasLasso.value=false; updateHighlights();
+  }
+  function invertSel(){
+    paths.value.forEach((_,i)=>{ selection.has(i)?selection.delete(i):selection.add(i); });
+    updateHighlights();
+  }
+  function clearSel(){ selection.clear(); updateHighlights(); lastSelectWasLasso.value=false; }
+  function selectByColor(hex){
+    paths.value.forEach((_,i)=>{ if(paths.value[i].fill===hex) selection.add(i); });
+    lastSelectWasLasso.value=false; updateHighlights();
+  }
+  function toggleLassoColor(hex){
+    lassoColorFilter.has(hex)?lassoColorFilter.delete(hex):lassoColorFilter.add(hex);
+  }
+  function toggleLassoMerge(hex){
+    lassoMergeColors.has(hex)?lassoMergeColors.delete(hex):lassoMergeColors.add(hex);
+  }
+
+  function selectLayer(li){
+    const lp=paths.value.filter(p=>p.layerIdx===li);
+    lp.forEach(p=>{ const i=paths.value.indexOf(p); if(i>=0) selection.add(i); });
+    updateHighlights();
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // LASSO
+  // ══════════════════════════════════════════════════════════════
+  let lassoing_=false;
+  let lassoPoints_=[];
+
+  function resizeLasso(){
+    if(!lassoCv.value||!canvasWrap.value) return;
+    lassoCv.value.width=canvasWrap.value.clientWidth;
+    lassoCv.value.height=canvasWrap.value.clientHeight;
+  }
+
+  function drawLassoCanvas(){
+    const cv=lassoCv.value; if(!cv) return;
+    const ctx=cv.getContext('2d');
+    ctx.clearRect(0,0,cv.width,cv.height);
+    if(lassoPoints_.length<2) return;
+    ctx.beginPath();
+    ctx.moveTo(lassoPoints_[0].x,lassoPoints_[0].y);
+    lassoPoints_.forEach(p=>ctx.lineTo(p.x,p.y));
+    ctx.closePath();
+    ctx.strokeStyle=lassoMode.value==='subtract'?'rgba(100,160,255,.9)':'rgba(240,100,30,.9)';
+    ctx.lineWidth=1.5; ctx.setLineDash([4,3]); ctx.stroke();
+    ctx.fillStyle=lassoMode.value==='subtract'?'rgba(100,160,255,.05)':'rgba(240,100,30,.06)';
+    ctx.fill(); ctx.setLineDash([]);
+  }
+
+  function commitLasso(){
+    if(!svgEl.value||lassoPoints_.length<3) return;
+    const wrap=canvasWrap.value.getBoundingClientRect();
+    const hits=[];
+    paths.value.forEach((p,i)=>{
+      if(hiddenColors.has(p.fill)) return;
+      if(lassoColorFilter.size>0&&!lassoColorFilter.has(p.fill)) return;
+      try{
+        const bb=p.el.getBoundingClientRect();
+        const cx=bb.left+bb.width/2-wrap.left;
+        const cy=bb.top+bb.height/2-wrap.top;
+        if(ptInPoly(cx,cy,lassoPoints_)) hits.push(i);
+      }catch(e){}
+    });
+
+    if(lassoMode.value==='replace'){ selection.clear(); hits.forEach(i=>selection.add(i)); }
+    else if(lassoMode.value==='add'){ hits.forEach(i=>selection.add(i)); }
+    else if(lassoMode.value==='subtract'){ hits.forEach(i=>selection.delete(i)); }
+
+    if(hits.length>0||lassoMode.value!=='replace') lastSelectWasLasso.value=true;
+    lassoMergeColors.clear();
+    updateHighlights();
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // ZOOM / PAN
+  // ══════════════════════════════════════════════════════════════
+  let panning_=false,panStart_={x:0,y:0},panFrom_={x:0,y:0};
+  let spaceDown_=false;
+
+  function fitToView(){
+    if(!canvasWrap.value||!svgEl.value) return;
+    const cw=canvasWrap.value.clientWidth,ch=canvasWrap.value.clientHeight,m=40;
+    zoom.value=Math.min((cw-m)/svgW.value,(ch-m)/svgH.value);
+    panX.value=(cw-svgW.value*zoom.value)/2;
+    panY.value=(ch-svgH.value*zoom.value)/2;
+  }
+  function setZoom(z){ zoom.value=Math.max(.02,Math.min(20,z)); }
+
+  function onWheel(e){
+    const r=canvasWrap.value.getBoundingClientRect();
+    const mx=e.clientX-r.left,my=e.clientY-r.top;
+    const f=e.deltaY<0?1.12:.88;
+    const nz=Math.max(.02,Math.min(20,zoom.value*f));
+    panX.value=mx-(mx-panX.value)*nz/zoom.value;
+    panY.value=my-(my-panY.value)*nz/zoom.value;
+    zoom.value=nz;
+  }
+
+  function onCanvasDown(e){
+    if(tool.value==='lasso' && !spaceDown_){
+      if(e.button!==0) return;
+      lassoing_=true;
+      const r=canvasWrap.value.getBoundingClientRect();
+      lassoPoints_=[{x:e.clientX-r.left,y:e.clientY-r.top}];
+      return;
+    }
+    if(e.button===1||e.altKey||e.button===2||spaceDown_){ panning_=true; panStart_={x:e.clientX,y:e.clientY}; panFrom_={x:panX.value,y:panY.value}; e.preventDefault(); }
+  }
+  function onCanvasMove(e){
+    if(lassoing_){
+      const r=canvasWrap.value.getBoundingClientRect();
+      lassoPoints_.push({x:e.clientX-r.left,y:e.clientY-r.top});
+      drawLassoCanvas(); return;
+    }
+    if(panning_){ panX.value=panFrom_.x+(e.clientX-panStart_.x); panY.value=panFrom_.y+(e.clientY-panStart_.y); }
+  }
+  function onCanvasUp(e){
+    if(lassoing_){
+      lassoing_=false;
+      commitLasso();
+      const cv=lassoCv.value;
+      if(cv) cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
+      lassoPoints_=[];
+    }
+    panning_=false;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // UNDO / REDO
+  // ══════════════════════════════════════════════════════════════
+  function pushUndo(){
+    if(!svgEl.value) return;
+    undoStack.value.push(svgEl.value.cloneNode(true));
+    if(undoStack.value.length>30) undoStack.value.shift();
+    redoStack.value=[];
+  }
+  function restoreSnap(snap){
+    svgMount.value.innerHTML='';
+    svgMount.value.appendChild(snap);
+    svgEl.value=snap;
+    selection.clear();
+    collectLayers(); collectPaths(); updateHighlights();
+    statusMsg.value='Restored snapshot.';
+  }
+  function undo(){
+    if(!undoStack.value.length) return;
+    redoStack.value.push(svgEl.value.cloneNode(true));
+    restoreSnap(undoStack.value.pop());
+  }
+  function redo(){
+    if(!redoStack.value.length) return;
+    undoStack.value.push(svgEl.value.cloneNode(true));
+    restoreSnap(redoStack.value.pop());
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // ACTIONS
+  // ══════════════════════════════════════════════════════════════
+  function mergePaths(){
+    if(selection.size<2) return;
+    pushUndo();
+    const idxs=[...selection].sort((a,b)=>a-b);
+    const primary=paths.value[idxs[0]];
+    const dParts=idxs.map(i=>paths.value[i]?getPathD(paths.value[i].el):'').filter(Boolean);
+    if(!dParts.length){status_('Nothing to merge (no path d attributes).');return;}
+    // Convert primary to <path> if it's a rect etc
+    let targetEl=primary.el;
+    if(targetEl.tagName!=='path'){
+      const p=document.createElementNS(NS,'path');
+      setElFill(p,primary.fill);
+      targetEl.parentNode.replaceChild(p,targetEl);
+      targetEl=p;
+    }
+    targetEl.setAttribute('d',dParts.join(' '));
+    targetEl.setAttribute('fill-rule','evenodd');
+    // remove all but primary
+    idxs.slice(1).forEach(i=>paths.value[i].el.remove());
+    selection.clear();
+    selection.add(idxs[0]);
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=`Merged ${idxs.length} paths.`;
+  }
+
+  function closeHoles(){
+    if(!selection.size) return;
+    pushUndo();
+    let n=0;
+    [...selection].forEach(i=>{
+      const p=paths.value[i];
+      if(!p) return;
+      if(p.el.tagName!=='path') return;
+      const d=p.el.getAttribute('d')||'';
+      const c=closeHolesD(d);
+      if(c!==d){ p.el.setAttribute('d',c); p.el.setAttribute('fill-rule','nonzero'); n++; }
+    });
+    statusMsg.value=`Closed holes in ${n} path(s).`;
+  }
+
+  function setTransparent(){
+    if(!selection.size) return;
+    pushUndo();
+    [...selection].forEach(i=>{ setElFill(paths.value[i].el,'none'); paths.value[i].fill='none'; });
+    statusMsg.value=`Set ${selection.size} paths to fill=none.`;
+  }
+
+  function deleteSelected(){
+    if(!selection.size) return;
+    const n=selection.size;
+    pushUndo();
+    [...selection].forEach(i=>{ if(paths.value[i]) paths.value[i].el.remove(); });
+    selection.clear();
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=`Deleted ${n} path(s). ${paths.value.length} remain. (⌘Z to undo)`;
+  }
+
+  function applyRecolor(){
+    pushUndo();
+    [...selection].forEach(i=>{ setElFill(paths.value[i].el,recolorVal.value); paths.value[i].fill=recolorVal.value; });
+    showRecolorModal.value=false;
+    statusMsg.value=`Recolored ${selection.size} → ${recolorVal.value}`;
+  }
+
+  function doLassoColorMerge(){
+    if(!lassoMergeColors.size) return;
+    pushUndo();
+    const targetColor=lassoMergeTarget.value;
+    let n=0;
+    [...selection].forEach(i=>{
+      const p=paths.value[i];
+      if(lassoMergeColors.has(p.fill)){ setElFill(p.el,targetColor); p.fill=targetColor; n++; }
+    });
+    lassoMergeColors.clear();
+    statusMsg.value=`Merged ${n} paths in selection → ${targetColor}`;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // COLORS TAB
+  // ══════════════════════════════════════════════════════════════
+  function isTranspColor(hex){ return colorDist(hex,transpColor.value)<=transpTolerance.value; }
+
+  function deleteTransp(){
+    pushUndo();
+    let n=0;
+    paths.value.filter(p=>isTranspColor(p.fill)).forEach(p=>{p.el.remove();n++;});
+    selection.clear();
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=`Deleted ${n} transparent-color paths.`;
+  }
+  function hideTransp(){
+    paths.value.forEach(p=>{ if(isTranspColor(p.fill)){ hiddenColors.add(p.fill); p.el.style.visibility='hidden'; } });
+    statusMsg.value='Hidden transparent-color paths.';
+  }
+  function unhideAll(){
+    hiddenColors.clear();
+    paths.value.forEach(p=>{ p.el.style.visibility=''; });
+    statusMsg.value='All paths visible.';
+  }
+
+  function loadStihlPal(){ quantPal.value=['#1b1b1b','#f0641e','#ffffff','#d2d2d2','#8c8c8c','#555555']; }
+  function addToPal(){ const c=normHex(addPalColor.value); if(!quantPal.value.includes(c)) quantPal.value.push(c); }
+
+  function quantize(){
+    if(!quantPal.value.length) return;
+    pushUndo();
+    const maxD=quantDist.value*2.21;
+    let n=0;
+    paths.value.forEach(p=>{
+      if(p.fill==='none') return;
+      let best=null,bestD=Infinity;
+      quantPal.value.forEach(pc=>{ const d=colorDist(p.fill,pc); if(d<bestD){bestD=d;best=pc;} });
+      if(best&&bestD<=maxD&&best!==p.fill){ setElFill(p.el,best); p.fill=best; n++; }
+    });
+    statusMsg.value=`Quantized: ${n} paths → ${quantPal.value.length}-color palette.`;
+  }
+
+  function doColorMerge(){
+    pushUndo();
+    const from=normHex(mergeFrom.value);
+    let n=0;
+    paths.value.forEach(p=>{ if(colorDist(p.fill,from)<=10){ setElFill(p.el,mergeTo.value); p.fill=mergeTo.value; n++; } });
+    statusMsg.value=`Merged ${n} paths: ${from} → ${mergeTo.value}`;
+  }
+
+  function onSwatchCtx(e,hex){
+    ctxItems.value=[
+      {label:'Select all of this color',fn:()=>selectByColor(hex)},
+      {label:'Set as transparency color',fn:()=>{transpColor.value=hex;}},
+      {label:`Combine similar into this (d≤${colorsCombineDist.value})`,fn:()=>combineIntoThis(hex)},
+      '-',
+      {label:'Delete all of this color',fn:()=>{
+        pushUndo();
+        paths.value.filter(p=>p.fill===hex).forEach(p=>p.el.remove());
+        selection.clear(); collectPaths(); collectLayers(); updateHighlights();
+        statusMsg.value=`Deleted all ${hex} paths.`;
+      }},
+      {label:'Hide all of this color',fn:()=>{ hiddenColors.add(hex); paths.value.forEach(p=>{if(p.fill===hex)p.el.style.visibility='hidden';}); }},
+      {label:'Unhide this color',fn:()=>{ hiddenColors.delete(hex); paths.value.forEach(p=>{if(p.fill===hex)p.el.style.visibility='';}); }},
+      '-',
+      {label:'Add to quantize palette',fn:()=>{ if(!quantPal.value.includes(hex)) quantPal.value.push(hex); }},
+      {label:'Merge FROM this color →',fn:()=>{mergeFrom.value=hex;}},
+    ];
+    showCtx(e.clientX,e.clientY);
+  }
+
+  function runStihlPreset(){
+    if(!svgLoaded.value) return;
+    // delete green background/noise color (vtracer artifact #0bed09)
+    const green='#0bed09';
+    const greenPaths=paths.value.filter(p=>colorDist(p.fill,green)<30);
+    if(greenPaths.length){
+      pushUndo();
+      greenPaths.forEach(p=>p.el.remove());
+      collectPaths(); collectLayers();
+    }
+    // snap all colors to STIHL palette
+    const pal=['#1b1b1b','#f0641e','#ffffff','#d2d2d2','#8c8c8c','#555555'];
+    let snapped=0;
+    paths.value.forEach(p=>{
+      if(p.fill==='none') return;
+      let best=null,bestD=Infinity;
+      pal.forEach(pc=>{ const d=colorDist(p.fill,pc); if(d<bestD){bestD=d;best=pc;} });
+      if(best&&best!==p.fill){ setElFill(p.el,best); p.fill=best; snapped++; }
+    });
+    // load STIHL palette for quantize tab
+    quantPal.value=[...pal];
+    // set auto params
+    autoTarget.value=20;
+    autoMaxDist.value=25;
+    autoMinArea.value=100;
+    autoDeleteTiny.value=true;
+    autoGroupByColor.value=false;
+    // switch to auto tab and run
+    activeTab.value='auto';
+    nextTick(()=>runAuto());
+  }
+
+  async function runAuto(){
+    if(!svgLoaded.value||autoRunning.value) return;
+    pushUndo();
+    autoRunning.value=true;
+    autoProgress.value=0;
+    autoLog.value=[];
+    const log=s=>{autoLog.value.push(s);};
+
+    log(`Start: ${paths.value.length} paths, ${colorList.value.length} colors`);
+    log(`Target: ≤${autoTarget.value} paths, max merge dist: ${autoMaxDist.value}`);
+
+    // Step 1: delete tiny paths
+    if(autoDeleteTiny.value && autoMinArea.value>0){
+      let removed=0;
+      paths.value.forEach(p=>{
+        const area=elArea(p.el);
+        if(area<autoMinArea.value){ p.el.remove(); removed++; }
+      });
+      if(removed){ collectPaths(); collectLayers(); }
+      log(`Deleted ${removed} tiny paths (area<${autoMinArea.value}px²) → ${paths.value.length} paths`);
+      autoProgress.value=10;
+      await tick();
+    }
+
+    // Step 2: iteratively merge closest color pairs
+    const maxIterations=200;
+    let iter=0;
+    const maxDistRaw=autoMaxDist.value*2.21;
+
+    while(iter<maxIterations){
+      iter++;
+      // build color count map
+      const counts={};
+      paths.value.forEach(p=>{ counts[p.fill]=(counts[p.fill]||0)+1; });
+      const colors=Object.keys(counts).filter(c=>c!=='none');
+      if(colors.length<2) break;
+
+      // find closest pair
+      let bestDist=Infinity,bestA=null,bestB=null;
+      for(let i=0;i<colors.length;i++){
+        for(let j=i+1;j<colors.length;j++){
+          const d=colorDist(colors[i],colors[j]);
+          if(d<bestDist){ bestDist=d; bestA=colors[i]; bestB=colors[j]; }
+        }
+      }
+      if(bestDist>maxDistRaw) break;
+
+      // merge B → A (keep A as it has more paths typically, pick the one with more paths)
+      const countA=counts[bestA]||0, countB=counts[bestB]||0;
+      const [keep,drop]=countA>=countB?[bestA,bestB]:[bestB,bestA];
+      paths.value.forEach(p=>{ if(p.fill===drop){ setElFill(p.el,keep); p.fill=keep; } });
+      log(`iter ${iter}: merge ${drop}→${keep} (d=${bestDist.toFixed(0)}) → ${colorList.value.length} colors, ${paths.value.length} paths`);
+
+      autoProgress.value=10+Math.min(80,iter/maxIterations*80);
+      if(iter%5===0) await tick();
+    }
+
+    // Step 3: now merge paths of same color into one per color (if still over target)
+    if(autoMergeSameColor.value && paths.value.length>autoTarget.value){
+      log('Merging same-color path groups…');
+      // Build color→elements map using live DOM elements (not stale indices)
+      const byColor={};
+      paths.value.forEach(p=>{ if(p.fill==='none') return; (byColor[p.fill]=byColor[p.fill]||[]).push(p.el); });
+      let mergedCount=0;
+      let currentCount=paths.value.length;
+      for(const [color,els] of Object.entries(byColor)){
+        if(currentCount<=autoTarget.value) break;
+        if(els.length<2) continue;
+        // merge all els into first
+        const dParts=els.map(el=>getPathD(el)).filter(Boolean);
+        if(!dParts.length) continue;
+        let targetEl=els[0];
+        if(targetEl.tagName!=='path'){
+          const p=document.createElementNS(NS,'path');
+          p.setAttribute('fill',color);
+          targetEl.parentNode.replaceChild(p,targetEl);
+          targetEl=p;
+        }
+        targetEl.setAttribute('d',dParts.join(' '));
+        targetEl.setAttribute('fill-rule','evenodd');
+        els.slice(1).forEach(el=>el.remove());
+        mergedCount+=els.length-1;
+        currentCount-=els.length-1;
+      }
+      collectPaths(); collectLayers();
+      log(`Merged ${mergedCount} same-color paths → ${paths.value.length} paths`);
+    }
+
+    autoProgress.value=95;
+    await tick();
+
+    // Step 4 (optional): close holes on the most-common (base) color
+    if(autoCloseHolesBase.value && paths.value.length>0){
+      const counts={};
+      paths.value.forEach(p=>{ if(p.fill!=='none') counts[p.fill]=(counts[p.fill]||0)+1; });
+      const baseColor=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0]?.[0];
+      if(baseColor){
+        let holesClosed=0;
+        paths.value.forEach(p=>{
+          if(p.fill!==baseColor||p.el.tagName!=='path') return;
+          const d=p.el.getAttribute('d')||'';
+          const c=closeHolesD(d);
+          if(c!==d){ p.el.setAttribute('d',c); p.el.setAttribute('fill-rule','nonzero'); holesClosed++; }
+        });
+        if(holesClosed) log(`Closed holes in ${holesClosed} base-color (${baseColor}) paths.`);
+      }
+    }
+
+    // Step 5 (optional): bridge-connect same-color paths to reduce jump stitches
+    if(autoBridgeConnect.value){
+      log('Bridge-connecting same-color groups…');
+      const byColorB={};
+      paths.value.forEach(p=>{ if(p.fill!=='none')(byColorB[p.fill]=byColorB[p.fill]||[]).push(p.el); });
+      let brs=0;
+      for(const [color,bels] of Object.entries(byColorB)){
+        if(bels.length<2) continue;
+        try{
+          const {bridges}=buildBridgeConnectChain(bels,bridgeWidth.value);
+          const dPts=bels.map(el=>getPathD(el)).filter(Boolean);
+          bridges.forEach(b=>{ if(b.d){dPts.push(b.d);brs++;} });
+          if(!dPts.length) continue;
+          let bt=bels[0];
+          if(bt.tagName!=='path'){const bp=document.createElementNS(NS,'path');setElFill(bp,color);bt.parentNode.replaceChild(bp,bt);bt=bp;}
+          bt.setAttribute('d',dPts.join(' ')); bt.setAttribute('fill-rule','nonzero');
+          bels.slice(1).forEach(el=>el.remove());
+        }catch(e){ log('Bridge error: '+e.message); }
+      }
+      collectPaths(); collectLayers();
+      log(`Bridge-connected: ${brs} bridges added → ${paths.value.length} paths`);
+    }
+
+    // Step 6 (optional): bridge holes in paths (convert holed paths to continuous single fill)
+    if(autoBridgeHoles.value){
+      log('Bridging holes in paths…');
+      let bridged=0;
+      paths.value.forEach(p=>{
+        if(p.el.tagName!=='path') return;
+        const d=p.el.getAttribute('d')||'';
+        const subs=d.match(/[Mm][^Mm]*/g)||[];
+        if(subs.length<2) return;
+        try{
+          const nd=bridgeHolesD(d,bridgeWidth.value);
+          if(nd!==d){ p.el.setAttribute('d',nd); p.el.setAttribute('fill-rule','nonzero'); bridged++; }
+        }catch(e){}
+      });
+      collectPaths(); collectLayers();
+      log(`Bridged holes: ${bridged} paths processed → ${paths.value.length} paths`);
+    }
+
+    if(autoGroupByColor.value){ autoGroupByColorNow(); }
+
+    // Step 7 (optional): build embroidery layers by color
+    if(autoBuildLayers.value){ buildLayersFromColors(); }
+
+    collectPaths(); collectLayers(); updateHighlights();
+    autoRunning.value=false;
+    autoProgress.value=100;
+    log(`Done: ${paths.value.length} paths, ${colorList.value.length} colors`);
+    statusMsg.value=`Auto: ${paths.value.length} paths · ${colorList.value.length} colors`;
+    statusHi.value=paths.value.length<=autoTarget.value?'✓ target reached':'⚠ still over target';
+    runEmbroideryChecks();
+  }
+
+  function tick(){ return new Promise(r=>setTimeout(r,0)); }
+
+  // ══════════════════════════════════════════════════════════════
+  // SIMILAR COLOR MERGE
+  // ══════════════════════════════════════════════════════════════
+  function previewSimilar(){
+    const counts={};
+    paths.value.forEach(p=>{ if(p.fill!=='none') counts[p.fill]=(counts[p.fill]||0)+1; });
+    const colors=Object.keys(counts);
+    const pairs=[];
+    const maxD=similarDist.value*2.21;
+    for(let i=0;i<colors.length;i++){
+      for(let j=i+1;j<colors.length;j++){
+        const d=colorDist(colors[i],colors[j]);
+        if(d<=maxD){
+          const countAffected=(counts[colors[i]]||0)+(counts[colors[j]]||0);
+          pairs.push([colors[i],colors[j],countAffected,d]);
+        }
+      }
+    }
+    pairs.sort((a,b)=>a[3]-b[3]);
+    similarPreview.value=pairs.slice(0,30);
+  }
+
+  function applySimilar(){
+    if(!similarPreview.value.length) previewSimilar();
+    if(!similarPreview.value.length){ statusMsg.value='No similar colors found.'; return; }
+    pushUndo();
+    // Build a union-find to handle chained merges
+    const parent={};
+    function find(x){ return parent[x]===undefined?x:parent[x]=find(parent[x]); }
+    function unite(a,b){ const pa=find(a),pb=find(b); if(pa!==pb) parent[pb]=pa; }
+    similarPreview.value.forEach(([a,b])=>unite(a,b));
+    // apply — recolor all paths to their representative
+    let n=0;
+    paths.value.forEach(p=>{
+      if(p.fill==='none') return;
+      const rep=find(p.fill);
+      if(rep!==p.fill){ setElFill(p.el,rep); p.fill=rep; n++; }
+    });
+    similarPreview.value=[];
+    statusMsg.value=`Auto-merged similar: ${n} paths recolored.`;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // LAYERS
+  // ══════════════════════════════════════════════════════════════
+  function layerPathCount(li){ return paths.value.filter(p=>p.layerIdx===li).length; }
+  function layerDomColor(li){
+    const lp=paths.value.filter(p=>p.layerIdx===li&&p.fill!=='none');
+    if(!lp.length) return null;
+    const c={};lp.forEach(p=>{c[p.fill]=(c[p.fill]||0)+1;});
+    return Object.entries(c).sort((a,b)=>b[1]-a[1])[0]?.[0]||null;
+  }
+  function toggleLayer(li){ const l=layers.value[li]; l.visible=!l.visible; l.el.style.display=l.visible?'':'none'; }
+  function showAllLayers(){ layers.value.forEach(l=>{l.visible=true;l.el.style.display='';}); }
+
+  function soloLayer(idx){
+    layers.value.forEach((l,i)=>{
+      l.visible=(i===idx);
+      l.el.style.display=l.visible?'':'none';
+    });
+    updateHighlights();
+    statusMsg.value=`Soloing layer ${idx+1}: ${layers.value[idx]?.name||''}`;
+  }
+
+  function mergeToNLayers(){
+    if(!svgEl.value||!paths.value.length) return;
+    const n=Math.max(1,Math.min(targetLayerCount.value,20));
+    pushUndo();
+    const areaByColor={};
+    paths.value.forEach(p=>{
+      if(p.fill==='none') return;
+      try{ const bb=p.el.getBBox(); areaByColor[p.fill]=(areaByColor[p.fill]||0)+bb.width*bb.height; }catch(e){}
+    });
+    const topColors=Object.entries(areaByColor).sort((a,b)=>b[1]-a[1]).slice(0,n).map(([c])=>c);
+    if(topColors.length<=1){ statusMsg.value='Not enough colors to merge.'; return; }
+    paths.value.forEach(p=>{
+      if(p.fill==='none'||topColors.includes(p.fill)) return;
+      const r1=parseInt(p.fill.slice(1,3),16)||0,g1=parseInt(p.fill.slice(3,5),16)||0,b1=parseInt(p.fill.slice(5,7),16)||0;
+      let best=topColors[0],bestD=Infinity;
+      for(const c of topColors){
+        const r2=parseInt(c.slice(1,3),16)||0,g2=parseInt(c.slice(3,5),16)||0,b2=parseInt(c.slice(5,7),16)||0;
+        const d=Math.abs(r1-r2)+Math.abs(g1-g2)+Math.abs(b1-b2);
+        if(d<bestD){bestD=d;best=c;}
+      }
+      setElFill(p.el,best); p.fill=best;
+    });
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=`Merged to ${topColors.length} color layers.`;
+  }
+
+  function createLayer(){
+    if(!svgEl.value) return;
+    pushUndo();
+    const name=newLayerName.value.trim()||'New Layer';
+    const g=document.createElementNS(NS,'g');
+    g.setAttributeNS(INK,'inkscape:label',name);
+    g.setAttributeNS(INK,'inkscape:groupmode','layer');
+    g.setAttribute('id','layer_'+Date.now());
+    svgEl.value.appendChild(g);
+    showNewLayerModal.value=false;
+    collectLayers(); collectPaths();
+    statusMsg.value=`Created layer "${name}"`;
+  }
+
+  function deleteLayer(){
+    const layersWithSel=new Set([...selection].map(i=>paths.value[i]?.layerIdx).filter(x=>x!=null&&x>=0));
+    if(!layersWithSel.size){alert('Select paths in a layer first.');return;}
+    pushUndo();
+    [...layersWithSel].forEach(li=>layers.value[li].el.remove());
+    selection.clear(); collectLayers(); collectPaths(); updateHighlights();
+    statusMsg.value=`Layer(s) deleted. (⌘Z to undo)`;
+  }
+
+  function moveToLayer(){
+    const li=toLayerIdx.value;
+    if(!layers.value[li]) return;
+    pushUndo();
+    [...selection].forEach(i=>layers.value[li].el.appendChild(paths.value[i].el));
+    showToLayerModal.value=false;
+    collectLayers(); collectPaths(); updateHighlights();
+    statusMsg.value=`Moved ${selection.size} paths to "${layers.value[li].name}"`;
+  }
+
+  function autoGroupByColorNow(){
+    if(!svgEl.value) return;
+    pushUndo();
+    const byColor={};
+    paths.value.forEach(p=>{ (byColor[p.fill]=byColor[p.fill]||[]).push(p.el); });
+    // move all to root temporarily
+    paths.value.forEach(p=>svgEl.value.appendChild(p.el));
+    svgEl.value.querySelectorAll('g:empty').forEach(g=>{if(g.id!=='__bg')g.remove();});
+    Object.entries(byColor).forEach(([col,els])=>{
+      const g=document.createElementNS(NS,'g');
+      const sc=col.replace('#','');
+      g.setAttributeNS(INK,'inkscape:label',`color_${sc}`);
+      g.setAttributeNS(INK,'inkscape:groupmode','layer');
+      g.setAttribute('id','col_'+sc+'_'+Date.now());
+      els.forEach(el=>g.appendChild(el));
+      svgEl.value.appendChild(g);
+    });
+    selection.clear(); collectLayers(); collectPaths(); updateHighlights();
+    statusMsg.value=`Grouped into ${Object.keys(byColor).length} color layers.`;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // STATS + EMBROIDERY CHECKS
+  // ══════════════════════════════════════════════════════════════
+  function refreshStats(){
+    if(!svgEl.value||!canvasWrap.value) return;
+    const wrap=canvasWrap.value.getBoundingClientRect();
+    const cols=50,rows=25;
+    const grid=Array.from({length:rows},()=>new Array(cols).fill(0));
+    const bbs=paths.value.map(p=>{try{return p.el.getBoundingClientRect();}catch(e){return null;}});
+    for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
+      const sx=wrap.left+(c+.5)/cols*canvasWrap.value.clientWidth;
+      const sy=wrap.top+(r+.5)/rows*canvasWrap.value.clientHeight;
+      bbs.forEach(bb=>{ if(bb&&sx>=bb.left&&sx<=bb.right&&sy>=bb.top&&sy<=bb.bottom) grid[r][c]++; });
+    }
+    const flat=grid.flat();
+    const maxDepth=Math.max(...flat);
+    const avg=(flat.reduce((a,b)=>a+b,0)/flat.length).toFixed(2);
+    const pct2=Math.round(100*flat.filter(v=>v>=2).length/flat.length);
+    const pct3=Math.round(100*flat.filter(v=>v>=3).length/flat.length);
+    const chars=' ·:;!+#@█';
+    const heatmap='Depth heatmap · space=0 ·=1 :=2 ;=3 !=4 +=5 #=6 @=7 █=8+\n\n'+
+      grid.map(row=>row.map(v=>chars[Math.min(v,chars.length-1)]).join('')).join('\n');
+    statsData.value={paths:paths.value.length,colors:colorList.value.length,layerCount:layers.value.length,maxDepth,avgDepth:avg,pct2,pct3,heatmap};
+  }
+
+  function runEmbroideryChecks(){
+    if(!svgEl.value){ embroideryChecks.value=[]; return; }
+    const checks=[];
+    const n=paths.value.length;
+    const c=colorList.value.length;
+
+    checks.push({
+      ok:n<=50,
+      label:`Object count: ${n}`,
+      detail:n<=50?'Within 50-object limit for most machines.':'Over 50 objects — consider Auto Simplify to reduce.'
+    });
+    checks.push({
+      ok:c<=6,
+      label:`Color count: ${c}`,
+      detail:c<=6?'Within 6-color limit.':'Over 6 colors — use Quantize or Auto Simplify.'
+    });
+
+    // Detect tiny paths
+    let tinyCount=0;
+    paths.value.forEach(p=>{ if(elArea(p.el)<100) tinyCount++; });
+    checks.push({
+      ok:tinyCount===0,
+      label:`Tiny paths: ${tinyCount}`,
+      detail:tinyCount===0?'No dangerously small paths found.':'Small paths may cause needle breaks. Use Auto Simplify → delete tiny.'
+    });
+
+    // Detect open paths (paths not ending with Z)
+    let openCount=0;
+    paths.value.forEach(p=>{
+      if(p.el.tagName==='path'){ const d=(p.el.getAttribute('d')||'').trim().toUpperCase(); if(!d.endsWith('Z')) openCount++; }
+    });
+    checks.push({
+      ok:openCount===0,
+      label:`Open paths: ${openCount}`,
+      detail:openCount===0?'All paths are closed.':'Open paths detected — embroidery fill needs closed paths.'
+    });
+
+    // Stack depth
+    // (quick check: skip full grid scan, use path count as proxy)
+    const likelySafe=n<=20;
+    checks.push({
+      ok:likelySafe,
+      label:`Stack depth`,
+      detail:likelySafe?'Likely ≤2 layers (run Stats for exact heatmap).':'Run Stats tab to check; aim for ≤2 stacked layers.'
+    });
+
+    // Detect stroke-only paths (fill=none with stroke)
+    let strokeOnlyCount=0;
+    paths.value.forEach(p=>{
+      if(p.fill!=='none') return;
+      const stroke=p.el.getAttribute('stroke')||p.el.style.stroke||'';
+      if(stroke&&stroke!=='none') strokeOnlyCount++;
+    });
+    if(strokeOnlyCount>0){
+      checks.push({
+        ok:false,
+        label:`Stroke-only paths: ${strokeOnlyCount}`,
+        detail:`${strokeOnlyCount} paths use stroke with fill=none — will be invisible in embroidery. Use Fix Issues → Normalize Strokes.`
+      });
+    }
+
+    checks.push({
+      ok:true,
+      label:'No smoothing applied',
+      detail:'Path geometry preserved exactly — no Bezier smoothing or simplification.'
+    });
+
+    const failCount=checks.filter(c=>!c.ok).length;
+    if(failCount>0) statusHi.value=`⚠ ${failCount} issue${failCount>1?'s':''} — see Stats tab`;
+    else statusHi.value='';
+
+    embroideryChecks.value=checks;
+  }
+
+  watch([()=>paths.value.length,()=>colorList.value.length],runEmbroideryChecks);
+
+  // Live preview: highlight paths that would be merged by colorsCombineDist
+  let previewMergeTimer=null;
+  function clearPreviewMerge(){ paths.value.forEach(p=>{ if(p.el.dataset.preview==='merge') delete p.el.dataset.preview; }); }
+  watch(colorsCombineDist,()=>{
+    clearTimeout(previewMergeTimer);
+    previewMergeTimer=setTimeout(()=>{
+      clearPreviewMerge();
+      if(!paths.value.length) return;
+      const maxD=colorsCombineDist.value*2.21;
+      const colors=[...new Set(paths.value.filter(p=>p.fill!=='none').map(p=>p.fill))];
+      const willMerge=new Set();
+      for(let i=0;i<colors.length;i++)
+        for(let j=i+1;j<colors.length;j++)
+          if(colorDist(colors[i],colors[j])<=maxD){ willMerge.add(colors[i]); willMerge.add(colors[j]); }
+      paths.value.forEach(p=>{ if(willMerge.has(p.fill)) p.el.dataset.preview='merge'; });
+    },120);
+  });
+
+  // Live preview: highlight paths below removeSmallArea threshold
+  let previewSmallTimer=null;
+  function clearPreviewSmall(){ paths.value.forEach(p=>{ if(p.el.dataset.preview==='small') delete p.el.dataset.preview; }); }
+  watch(removeSmallArea,()=>{
+    clearTimeout(previewSmallTimer);
+    previewSmallTimer=setTimeout(()=>{
+      clearPreviewSmall();
+      paths.value.forEach(p=>{ if(elArea(p.el)<removeSmallArea.value) p.el.dataset.preview='small'; });
+    },120);
+  });
+
+  // ══════════════════════════════════════════════════════════════
+  // EXPORT
+  // ══════════════════════════════════════════════════════════════
+  function exportSVG(visibleOnly){
+    if(!svgEl.value) return;
+    const clone=svgEl.value.cloneNode(true);
+    // remove preview bg
+    clone.querySelector('#__bg')?.remove();
+    // remove data-pidx, inline cursor/outline
+    clone.querySelectorAll('[data-pidx]').forEach(el=>el.removeAttribute('data-pidx'));
+    clone.querySelectorAll('[data-sel]').forEach(el=>el.removeAttribute('data-sel'));
+    clone.querySelectorAll('[data-preview]').forEach(el=>el.removeAttribute('data-preview'));
+    clone.querySelectorAll('[style]').forEach(el=>{
+      el.style.cursor=''; el.style.outline=''; el.style.outlineOffset=''; el.style.visibility='';
+      if(!el.getAttribute('style').trim()) el.removeAttribute('style');
+    });
+    if(visibleOnly){
+      layers.value.forEach((l,li)=>{
+        if(!l.visible){
+          const gs=clone.querySelectorAll('g');
+          if(gs[li]) gs[li].remove();
+        }
+      });
+    }
+    const str=new XMLSerializer().serializeToString(clone);
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([str],{type:'image/svg+xml'}));
+    a.download='embroidery_'+Date.now()+'.svg';
+    a.click();
+    statusMsg.value='Exported SVG.';
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // Z-ORDER
+  // ══════════════════════════════════════════════════════════════
+  function moveSelectionUp(){
+    if(!selection.size) return;
+    pushUndo();
+    // move each selected el to after its next sibling
+    [...selection].sort((a,b)=>b-a).forEach(i=>{
+      const el=paths.value[i]?.el; if(!el||!el.parentNode) return;
+      const next=el.nextElementSibling;
+      if(next&&next.id!=='__bg') el.parentNode.insertBefore(next,el);
+    });
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value='Moved up.';
+  }
+  function moveSelectionDown(){
+    if(!selection.size) return;
+    pushUndo();
+    [...selection].sort((a,b)=>a-b).forEach(i=>{
+      const el=paths.value[i]?.el; if(!el||!el.parentNode) return;
+      const prev=el.previousElementSibling;
+      if(prev&&prev.id!=='__bg') el.parentNode.insertBefore(el,prev);
+    });
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value='Moved down.';
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // PASTE SVG
+  // ══════════════════════════════════════════════════════════════
+  document.addEventListener('paste',e=>{
+    const text=e.clipboardData?.getData('text/plain')||'';
+    if(text.trim().startsWith('<svg')||text.includes('<svg ')) {
+      e.preventDefault();
+      loadSVGText(text,'pasted.svg');
+    }
+  });
+
+  // ══════════════════════════════════════════════════════════════
+  // CONTEXT MENU
+  // ══════════════════════════════════════════════════════════════
+  function showCtx(x,y){
+    const m=ctxMenu.value;
+    m.style.display='block';
+    m.style.left=x+'px'; m.style.top=y+'px';
+    // keep in viewport
+    nextTick(()=>{
+      const r=m.getBoundingClientRect();
+      if(r.right>window.innerWidth) m.style.left=(x-r.width)+'px';
+      if(r.bottom>window.innerHeight) m.style.top=(y-r.height)+'px';
+    });
+  }
+  function hideCtx(){ if(ctxMenu.value) ctxMenu.value.style.display='none'; }
+  document.addEventListener('click',hideCtx);
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape') hideCtx(); });
+
+  // ══════════════════════════════════════════════════════════════
+  // SIDEBAR RESIZE
+  // ══════════════════════════════════════════════════════════════
+  function startResize(e){ resizing_=true; resizeStart_=e.clientX; resizeW_=sidebarW.value; }
+  window.addEventListener('mousemove',e=>{ if(!resizing_) return; sidebarW.value=Math.max(200,Math.min(600,resizeW_+(e.clientX-resizeStart_))); });
+  window.addEventListener('mouseup',()=>resizing_=false);
+
+  // ══════════════════════════════════════════════════════════════
+  // KEYBOARD
+  // ══════════════════════════════════════════════════════════════
+  document.addEventListener('keydown',e=>{
+    if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.target.tagName==='TEXTAREA') return;
+    if(e.key==='Escape'){ toggleTool(null); clearSel(); hideCtx(); }
+    if(e.key==='l'||e.key==='L') toggleTool('lasso');
+    if(e.key==='c'||e.key==='C') toggleTool('pick');
+    if(e.key==='f'||e.key==='F') fitToView();
+    if(e.key==='a'||e.key==='A') { if(!e.metaKey&&!e.ctrlKey) selectAll(); }
+    if(e.key==='m'||e.key==='M') { if(!e.metaKey&&!e.ctrlKey) mergePaths(); }
+    if(e.key==='b'||e.key==='B') { if(!e.metaKey&&!e.ctrlKey&&selection.size>=2) bridgeAndMergeSelected(); }
+    if(e.key==='r'||e.key==='R') { if(!e.metaKey&&!e.ctrlKey&&selection.size) showRecolorModal.value=true; }
+    if(e.key===']') { e.preventDefault(); moveSelectionUp(); }
+    if(e.key==='[') { e.preventDefault(); moveSelectionDown(); }
+    if((e.key==='z')&&(e.metaKey||e.ctrlKey)&&!e.shiftKey){ e.preventDefault(); undo(); }
+    if((e.key==='z')&&(e.metaKey||e.ctrlKey)&&e.shiftKey){ e.preventDefault(); redo(); }
+    if(e.key==='Delete'||e.key==='Backspace'){ if(selection.size) deleteSelected(); }
+    if((e.key==='a')&&(e.metaKey||e.ctrlKey)){ e.preventDefault(); selectAll(); }
+    if(e.key===' '&&!spaceDown_){ spaceDown_=true; if(canvasWrap.value) canvasWrap.value.style.cursor='grab'; e.preventDefault(); }
+  });
+  document.addEventListener('keyup',e=>{
+    if(e.key===' '){ spaceDown_=false; if(canvasWrap.value) canvasWrap.value.style.cursor=''; }
+  });
+
+  function toggleTool(t){ tool.value=tool.value===t?null:t; }
+
+  // ══════════════════════════════════════════════════════════════
+  // FIX ISSUES
+  // ══════════════════════════════════════════════════════════════
+  async function runFixIssues(){
+    if(!svgLoaded.value||fixRunning.value) return;
+    fixRunning.value=true;
+    fixLog.value=[];
+    const log=s=>{fixLog.value.push(s);};
+    pushUndo();
+    let total=0;
+
+    // 0. Normalize stroke-only paths: convert fill=none+stroke to filled paths
+    if(fixNormalizeStrokes.value){
+      let n=0;
+      paths.value.forEach(p=>{
+        if(p.fill!=='none') return;
+        const stroke=p.el.getAttribute('stroke')||p.el.style.stroke||'';
+        if(!stroke||stroke==='none') return;
+        const hex=normHex(stroke);
+        if(!hex||hex==='none') return;
+        setElFill(p.el,hex);
+        p.fill=hex;
+        p.el.setAttribute('stroke','none');
+        p.el.style.stroke='';
+        n++;
+      });
+      if(n){ collectPaths(); collectLayers(); log(`Converted ${n} stroke-only paths to filled.`); total+=n; }
+      else log('No stroke-only paths.');
+    }
+
+    // 1. Remove duplicates (same exact d attribute)
+    if(fixRemoveDupes.value){
+      const seen=new Set(); let n=0;
+      paths.value.forEach(p=>{
+        if(p.el.tagName!=='path') return;
+        const d=p.el.getAttribute('d')||'';
+        if(seen.has(d)){ p.el.remove(); n++; } else seen.add(d);
+      });
+      if(n){ collectPaths(); collectLayers(); log(`Removed ${n} duplicate paths.`); total+=n; }
+      else log('No duplicate paths.');
+    }
+
+    // 2. Delete fill=none
+    if(fixDeleteNone.value){
+      let n=0;
+      paths.value.filter(p=>p.fill==='none').forEach(p=>{ p.el.remove(); n++; });
+      if(n){ collectPaths(); collectLayers(); log(`Removed ${n} fill=none paths.`); total+=n; }
+      else log('No fill=none paths.');
+    }
+
+    // 3. Delete tiny paths
+    if(fixDeleteTiny.value && fixTinyArea.value>0){
+      let n=0;
+      paths.value.forEach(p=>{ if(elArea(p.el)<fixTinyArea.value){ p.el.remove(); n++; } });
+      if(n){ collectPaths(); collectLayers(); log(`Removed ${n} tiny paths (area<${fixTinyArea.value}px²).`); total+=n; }
+      else log(`No tiny paths below ${fixTinyArea.value}px².`);
+    }
+
+    // 4. Close open paths
+    if(fixClosePaths.value){
+      let n=0;
+      paths.value.forEach(p=>{
+        if(p.el.tagName!=='path') return;
+        const d=(p.el.getAttribute('d')||'').trim();
+        if(d&&!d.toUpperCase().endsWith('Z')){ p.el.setAttribute('d',d+' Z'); n++; }
+      });
+      if(n) log(`Closed ${n} open paths.`); else log('No open paths.');
+    }
+
+    // 5. Merge same-color paths into one per color
+    if(fixMergeSameColor.value){
+      const byColor={};
+      paths.value.forEach(p=>{ if(p.fill==='none') return; (byColor[p.fill]=byColor[p.fill]||[]).push(p.el); });
+      let mergedN=0;
+      for(const [color,els] of Object.entries(byColor)){
+        if(els.length<2) continue;
+        const dParts=els.map(el=>getPathD(el)).filter(Boolean);
+        if(!dParts.length) continue;
+        let targetEl=els[0];
+        if(targetEl.tagName!=='path'){
+          const p=document.createElementNS(NS,'path');
+          p.setAttribute('fill',color);
+          targetEl.parentNode.replaceChild(p,targetEl);
+          targetEl=p;
+        }
+        targetEl.setAttribute('d',dParts.join(' '));
+        targetEl.setAttribute('fill-rule','evenodd');
+        els.slice(1).forEach(el=>el.remove());
+        mergedN+=els.length-1;
+      }
+      if(mergedN){ collectPaths(); collectLayers(); log(`Merged ${mergedN} same-color paths.`); total+=mergedN; }
+      else log('No same-color paths merged.');
+    }
+
+    collectPaths(); collectLayers(); updateHighlights(); bumpDom();
+    fixRunning.value=false;
+    log(`Done. ${total} total changes. ${paths.value.length} paths remain.`);
+    statusMsg.value=`Fix Issues: ${total} changes, ${paths.value.length} paths remain.`;
+    runEmbroideryChecks();
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // REMOVE & FILL HOLE
+  // ══════════════════════════════════════════════════════════════
+  function detectFillHole(){
+    if(selection.size!==1){ statusMsg.value='Select exactly 1 path to detect fill color.'; return; }
+    const idx=[...selection][0];
+    const p=paths.value[idx];
+    if(!p){ return; }
+    const bb=p.el.getBoundingClientRect();
+    const cx=bb.left+bb.width/2;
+    const cy=bb.top+bb.height/2;
+    // find paths behind this one (earlier in paths array) with different color whose bbox contains center
+    let bestEl=null, bestArea=0;
+    for(let i=0;i<idx;i++){
+      const q=paths.value[i];
+      if(q.fill===p.fill||q.fill==='none') continue;
+      try{
+        const qb=q.el.getBoundingClientRect();
+        if(cx>=qb.left&&cx<=qb.right&&cy>=qb.top&&cy<=qb.bottom){
+          const area=qb.width*qb.height;
+          if(area>bestArea){ bestArea=area; bestEl=q; }
+        }
+      }catch(e){}
+    }
+    if(!bestEl){ statusMsg.value='No background color found behind selection.'; fillHoleDetected.value=null; return; }
+    fillHoleDetected.value={hex:bestEl.fill};
+    fillHoleTargetIdx.value=idx;
+    statusMsg.value=`Detected background color: ${bestEl.fill}`;
+  }
+
+  function applyFillHole(){
+    if(!fillHoleDetected.value) return;
+    const idx=fillHoleTargetIdx.value;
+    if(idx<0||!paths.value[idx]) return;
+    pushUndo();
+    const newColor=fillHoleDetected.value.hex;
+    setElFill(paths.value[idx].el,newColor);
+    paths.value[idx].fill=newColor;
+    fillHoleDetected.value=null;
+    fillHoleTargetIdx.value=-1;
+    collectPaths(); updateHighlights();
+    statusMsg.value=`Recolored to background color ${newColor}.`;
+  }
+
+  function cancelFillHole(){
+    fillHoleDetected.value=null;
+    fillHoleTargetIdx.value=-1;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // COLORS TAB: COMBINE SIMILAR
+  // ══════════════════════════════════════════════════════════════
+  function applyCombineSimilar(){
+    if(!paths.value.length) return;
+    clearPreviewMerge();
+    pushUndo();
+    const counts={};
+    paths.value.forEach(p=>{ if(p.fill!=='none') counts[p.fill]=(counts[p.fill]||0)+1; });
+    const colors=Object.keys(counts);
+    const maxD=colorsCombineDist.value*2.21;
+    const parent={};
+    function find(x){ return parent[x]===undefined?x:(parent[x]=find(parent[x])); }
+    function unite(a,b){ const pa=find(a),pb=find(b); if(pa!==pb) parent[pb]=pa; }
+    for(let i=0;i<colors.length;i++)
+      for(let j=i+1;j<colors.length;j++)
+        if(colorDist(colors[i],colors[j])<=maxD) unite(colors[i],colors[j]);
+    let n=0;
+    paths.value.forEach(p=>{
+      if(p.fill==='none') return;
+      const rep=find(p.fill);
+      if(rep!==p.fill){ setElFill(p.el,rep); p.fill=rep; n++; }
+    });
+    collectPaths();
+    statusMsg.value=`Combined similar colors: ${n} paths recolored → ${colorList.value.length} colors.`;
+  }
+
+  function combineIntoThis(hex){
+    if(!paths.value.length) return;
+    pushUndo();
+    const maxD=colorsCombineDist.value*2.21;
+    let n=0;
+    paths.value.forEach(p=>{
+      if(p.fill==='none'||p.fill===hex) return;
+      if(colorDist(p.fill,hex)<=maxD){ setElFill(p.el,hex); p.fill=hex; n++; }
+    });
+    collectPaths();
+    statusMsg.value=`Combined into ${hex}: ${n} paths recolored.`;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // REMOVE SMALL PATHS (standalone)
+  // ══════════════════════════════════════════════════════════════
+  function removeSmallPaths(){
+    if(!paths.value.length) return;
+    clearPreviewSmall();
+    pushUndo();
+    let n=0;
+    paths.value.forEach(p=>{ if(elArea(p.el)<removeSmallArea.value){ p.el.remove(); n++; } });
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=`Removed ${n} paths below ${removeSmallArea.value}px².`;
+    runEmbroideryChecks();
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // LAYER BUILDER
+  // ══════════════════════════════════════════════════════════════
+  function colorLuminance(hex){
+    const rgb=hexToRGB(hex);
+    if(!rgb) return 0;
+    return 0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2];
+  }
+
+  function buildLayersFromColors(){
+    if(!svgEl.value||!paths.value.length) return;
+    pushUndo();
+    // Get unique colors sorted by luminance (darkest first)
+    const colorSet=new Set(paths.value.filter(p=>p.fill!=='none').map(p=>p.fill));
+    const colorsSorted=[...colorSet].sort((a,b)=>colorLuminance(a)-colorLuminance(b));
+
+    // Move all paths to root temporarily
+    paths.value.forEach(p=>svgEl.value.appendChild(p.el));
+    svgEl.value.querySelectorAll('g:empty').forEach(g=>{if(g.id!=='__bg')g.remove();});
+    colorsSorted.forEach((col,i)=>{
+      const g=document.createElementNS(NS,'g');
+      const sc=col.replace('#','');
+      const lname=`layer_${i+1}_${sc}`;
+      g.setAttributeNS(INK,'inkscape:label',lname);
+      g.setAttributeNS(INK,'inkscape:groupmode','layer');
+      g.setAttribute('id','embr_'+sc+'_'+Date.now());
+      // Move paths of this color into layer, set fill-rule nonzero
+      paths.value.forEach(p=>{
+        if(p.fill===col){ p.el.setAttribute('fill-rule','nonzero'); g.appendChild(p.el); }
+      });
+      svgEl.value.appendChild(g);
+    });
+
+    selection.clear(); collectLayers(); collectPaths(); updateHighlights();
+    statusMsg.value=`Built ${colorsSorted.length} embroidery layers (darkest→lightest).`;
+  }
+
+  function make2LayerBGDetail(){
+    if(!svgEl.value||!paths.value.length) return;
+    // Determine base color from dropdown or auto-detect (most area)
+    let baseColor=layerBuilderBaseColor.value;
+    if(!baseColor||!colorList.value.find(c=>c.hex===baseColor)){
+      // auto: find color with max total area
+      const areaByColor={};
+      paths.value.forEach(p=>{ if(p.fill==='none') return; (areaByColor[p.fill]=areaByColor[p.fill]||0); areaByColor[p.fill]+=elArea(p.el); });
+      baseColor=Object.entries(areaByColor).sort((a,b)=>b[1]-a[1])[0]?.[0]||colorList.value[0]?.hex||'#1b1b1b';
+    }
+    pushUndo();
+
+    // Move all paths to root
+    paths.value.forEach(p=>svgEl.value.appendChild(p.el));
+    svgEl.value.querySelectorAll('g:empty').forEach(g=>{ if(g.id!=='__bg') g.remove(); });
+
+    // Create base layer
+    const baseG=document.createElementNS(NS,'g');
+    baseG.setAttributeNS(INK,'inkscape:label','base');
+    baseG.setAttributeNS(INK,'inkscape:groupmode','layer');
+    baseG.setAttribute('id','layer_base_'+Date.now());
+
+    // Create detail layer
+    const detailG=document.createElementNS(NS,'g');
+    detailG.setAttributeNS(INK,'inkscape:label','detail');
+    detailG.setAttributeNS(INK,'inkscape:groupmode','layer');
+    detailG.setAttribute('id','layer_detail_'+Date.now());
+
+    paths.value.forEach(p=>{
+      if(p.fill===baseColor){
+        // Apply close-holes to base layer paths
+        if(p.el.tagName==='path'){
+          const d=p.el.getAttribute('d')||'';
+          const c=closeHolesD(d);
+          if(c!==d){ p.el.setAttribute('d',c); p.el.setAttribute('fill-rule','nonzero'); }
+        }
+        baseG.appendChild(p.el);
+      } else {
+        detailG.appendChild(p.el);
+      }
+    });
+
+    svgEl.value.appendChild(baseG);
+    svgEl.value.appendChild(detailG);
+
+    selection.clear(); collectLayers(); collectPaths(); updateHighlights();
+    statusMsg.value=`2-layer: base=${baseColor}, detail contains ${colorList.value.length-1} other color(s).`;
+  }
+
+  function moveLayerUp(li){
+    if(!layers.value[li]||li===0) return;
+    pushUndo();
+    const el=layers.value[li].el;
+    const prev=layers.value[li-1].el;
+    svgEl.value.insertBefore(el,prev);
+    collectLayers(); collectPaths();
+    statusMsg.value=`Layer moved up.`;
+  }
+  function moveLayerDown(li){
+    if(!layers.value[li]||li>=layers.value.length-1) return;
+    pushUndo();
+    const el=layers.value[li].el;
+    const next=layers.value[li+1].el;
+    svgEl.value.insertBefore(next,el);
+    collectLayers(); collectPaths();
+    statusMsg.value=`Layer moved down.`;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // ADD OUTLINES
+  // ══════════════════════════════════════════════════════════════
+  function addOutlines(){
+    if(!selection.size||!svgLoaded.value) return;
+    pushUndo();
+    let n=0;
+    [...selection].forEach(idx=>{
+      const p=paths.value[idx];
+      if(!p) return;
+      const clone=p.el.cloneNode(true);
+      setElFill(clone,outlineColor.value);
+      clone.setAttribute('stroke','none');
+      clone.style.stroke='';
+      clone.removeAttribute('data-preview');
+      if(outlineExpand.value){
+        // Wrap in a slight scale transform to expand the clone slightly
+        const g=document.createElementNS(NS,'g');
+        const bb=p.el.getBBox?p.el.getBBox():{x:0,y:0,width:0,height:0};
+        const cx=bb.x+bb.width/2, cy=bb.y+bb.height/2;
+        g.setAttribute('transform',`translate(${cx},${cy}) scale(1.015) translate(${-cx},${-cy})`);
+        g.appendChild(clone);
+        p.el.parentNode.insertBefore(g,p.el);
+      } else {
+        p.el.parentNode.insertBefore(clone,p.el);
+      }
+      n++;
+    });
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=`Added outlines to ${n} paths.`;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // PATH SIMPLIFICATION (Ramer-Douglas-Peucker)
+  // ══════════════════════════════════════════════════════════════
+  function perpendicularDist(pt, lineStart, lineEnd){
+    const dx=lineEnd.x-lineStart.x, dy=lineEnd.y-lineStart.y;
+    const lenSq=dx*dx+dy*dy;
+    if(lenSq===0) return Math.hypot(pt.x-lineStart.x, pt.y-lineStart.y);
+    const t=Math.max(0,Math.min(1,((pt.x-lineStart.x)*dx+(pt.y-lineStart.y)*dy)/lenSq));
+    return Math.hypot(pt.x-(lineStart.x+t*dx), pt.y-(lineStart.y+t*dy));
+  }
+
+  function rdpSimplify(points, epsilon){
+    if(points.length<=2) return points;
+    let maxDist=0, maxIdx=0;
+    const first=points[0], last=points[points.length-1];
+    for(let i=1;i<points.length-1;i++){
+      const d=perpendicularDist(points[i],first,last);
+      if(d>maxDist){ maxDist=d; maxIdx=i; }
+    }
+    if(maxDist>epsilon){
+      const left=rdpSimplify(points.slice(0,maxIdx+1),epsilon);
+      const right=rdpSimplify(points.slice(maxIdx),epsilon);
+      return left.slice(0,-1).concat(right);
+    }
+    return [first,last];
+  }
+
+  function simplifySelected(){
+    if(!selection.size) return;
+    pushUndo();
+    let totalBefore=0, totalAfter=0;
+    [...selection].forEach(idx=>{
+      const el=paths.value[idx]?.el;
+      if(!el||el.tagName!=='path') return;
+      const len=el.getTotalLength();
+      const count=Math.max(20,Math.min(500,Math.round(len/2)));
+      const pts=[];
+      for(let i=0;i<=count;i++){
+        const p=el.getPointAtLength((i/count)*len);
+        pts.push({x:p.x,y:p.y});
+      }
+      totalBefore+=pts.length;
+      const simplified=rdpSimplify(pts,simplifyEpsilon.value);
+      totalAfter+=simplified.length;
+      el.setAttribute('d','M '+simplified.map(p=>`${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' L ')+' Z');
+    });
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=`Simplified: ${totalBefore}→${totalAfter} nodes (${Math.round(100*totalAfter/totalBefore)}%)`;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // GRADIENT FLATTENER
+  // ══════════════════════════════════════════════════════════════
+  function resolveGradientFill(el, svgRoot){
+    const fill=el.getAttribute('fill')||'';
+    const match=fill.match(/url\(#(.+?)\)/);
+    if(!match) return null;
+    const grad=svgRoot.getElementById(match[1]);
+    if(!grad) return null;
+    const stops=grad.querySelectorAll('stop');
+    if(!stops.length) return null;
+    const mid=stops[Math.floor(stops.length/2)];
+    return normHex(mid.getAttribute('stop-color')||'#000000');
+  }
+
+  function flattenGradients(){
+    if(!svgEl.value) return;
+    pushUndo();
+    let n=0;
+    paths.value.forEach(p=>{
+      const fill=p.el.getAttribute('fill')||'';
+      if(!fill.startsWith('url(')) return;
+      const solid=resolveGradientFill(p.el,svgEl.value);
+      const color=solid||'#000000';
+      setElFill(p.el,color); p.fill=color; n++;
+    });
+    collectPaths();
+    statusMsg.value=`Flattened ${n} gradient fills to solid colors.`;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // DESIGN CENTERING
+  // ══════════════════════════════════════════════════════════════
+  function centerDesign(){
+    if(!svgEl.value||!paths.value.length) return;
+    pushUndo();
+    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+    paths.value.forEach(p=>{
+      if(p.fill==='none') return;
+      try{ const bb=p.el.getBBox(); minX=Math.min(minX,bb.x); minY=Math.min(minY,bb.y); maxX=Math.max(maxX,bb.x+bb.width); maxY=Math.max(maxY,bb.y+bb.height); }catch(e){}
+    });
+    if(!isFinite(minX)) return;
+    const contentCX=(minX+maxX)/2, contentCY=(minY+maxY)/2;
+    const svgCX=svgW.value/2, svgCY=svgH.value/2;
+    const dx=svgCX-contentCX, dy=svgCY-contentCY;
+    const g=document.createElementNS(NS,'g');
+    g.setAttribute('transform',`translate(${dx.toFixed(2)},${dy.toFixed(2)})`);
+    while(svgEl.value.firstChild) g.appendChild(svgEl.value.firstChild);
+    svgEl.value.appendChild(g);
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=`Centered design (shifted ${dx.toFixed(1)},${dy.toFixed(1)}px).`;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // MIRROR / SYMMETRY
+  // ══════════════════════════════════════════════════════════════
+  function mirrorSelection(axis){
+    if(!selection.size||!svgEl.value) return;
+    pushUndo();
+    let n=0;
+    [...selection].forEach(idx=>{
+      const el=paths.value[idx]?.el;
+      if(!el) return;
+      const clone=el.cloneNode(true);
+      if(axis==='h'){
+        const svgCX=svgW.value/2;
+        clone.setAttribute('transform',`translate(${2*svgCX},0) scale(-1,1)`);
+      } else {
+        const svgCY=svgH.value/2;
+        clone.setAttribute('transform',`translate(0,${2*svgCY}) scale(1,-1)`);
+      }
+      el.parentNode.insertBefore(clone,el.nextSibling);
+      n++;
+    });
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=`Mirrored ${n} paths ${axis==='h'?'horizontally':'vertically'}.`;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // BACKGROUND HELPER
+  // ══════════════════════════════════════════════════════════════
+  function addBackgroundRect(){
+    if(!svgEl.value||!paths.value.length) return;
+    const existing=svgEl.value.querySelector('[data-embr-bg="1"]');
+    if(existing){
+      existing.setAttribute('fill',bgHelperColor.value);
+      statusMsg.value=`Updated existing background → ${bgHelperColor.value}`;
+      collectPaths(); return;
+    }
+    pushUndo();
+    const margin=bgHelperMargin.value;
+    let x,y,w,h;
+    if(bgHelperMode.value==='bbox'){
+      let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+      paths.value.forEach(p=>{
+        if(p.fill==='none') return;
+        try{ const bb=p.el.getBBox(); minX=Math.min(minX,bb.x); minY=Math.min(minY,bb.y); maxX=Math.max(maxX,bb.x+bb.width); maxY=Math.max(maxY,bb.y+bb.height); }catch(e){}
+      });
+      if(!isFinite(minX)) return;
+      x=minX-margin; y=minY-margin; w=(maxX-minX)+2*margin; h=(maxY-minY)+2*margin;
+    } else {
+      const vb=(svgEl.value.getAttribute('viewBox')||'').split(/[\s,]+/).map(Number);
+      if(vb.length<4){ x=0; y=0; w=svgW.value+2*margin; h=svgH.value+2*margin; }
+      else{ x=vb[0]-margin; y=vb[1]-margin; w=vb[2]+2*margin; h=vb[3]+2*margin; }
+    }
+    const rect=document.createElementNS(NS,'rect');
+    rect.setAttribute('x',x); rect.setAttribute('y',y);
+    rect.setAttribute('width',w); rect.setAttribute('height',h);
+    setElFill(rect,bgHelperColor.value);
+    rect.setAttribute('stroke','none');
+    rect.setAttribute('data-embr-bg','1');
+    const bgPreview=svgEl.value.querySelector('#__bg');
+    svgEl.value.insertBefore(rect,bgPreview?bgPreview.nextSibling:svgEl.value.firstChild);
+    selection.clear();
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=`Added ${bgHelperMode.value} background (${bgHelperColor.value}).`;
+    runEmbroideryChecks();
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // BRIDGE-CONNECT & MERGE
+  // ══════════════════════════════════════════════════════════════
+  function samplePathBoundary(el, numSamples){
+    const pts=[];
+    if(el.tagName==='path'&&el.getTotalLength){
+      const len=el.getTotalLength();
+      if(len===0) return pts;
+      const count=numSamples||Math.max(12,Math.min(200,Math.round(len/3)));
+      for(let i=0;i<=count;i++){
+        const p=el.getPointAtLength((i/count)*len);
+        pts.push({x:p.x,y:p.y});
+      }
+    } else {
+      try{
+        const bb=el.getBBox();
+        const mx=bb.x+bb.width/2, my=bb.y+bb.height/2;
+        [{x:bb.x,y:bb.y},{x:mx,y:bb.y},{x:bb.x+bb.width,y:bb.y},
+         {x:bb.x+bb.width,y:my},{x:bb.x+bb.width,y:bb.y+bb.height},
+         {x:mx,y:bb.y+bb.height},{x:bb.x,y:bb.y+bb.height},{x:bb.x,y:my}]
+        .forEach(p=>pts.push(p));
+      }catch(e){}
+    }
+    return pts;
+  }
+
+  function closestPointPair(ptsA, ptsB){
+    let bestDist=Infinity, bestA=null, bestB=null;
+    for(const a of ptsA) for(const b of ptsB){
+      const d=Math.hypot(a.x-b.x,a.y-b.y);
+      if(d<bestDist){ bestDist=d; bestA=a; bestB=b; }
+    }
+    return {a:bestA,b:bestB,dist:bestDist};
+  }
+
+  function bridgePathD(ptA, ptB, width){
+    const dx=ptB.x-ptA.x, dy=ptB.y-ptA.y;
+    const len=Math.hypot(dx,dy);
+    if(len===0) return '';
+    const nx=(-dy/len)*(width/2), ny=(dx/len)*(width/2);
+    return `M ${(ptA.x+nx).toFixed(2)} ${(ptA.y+ny).toFixed(2)} L ${(ptB.x+nx).toFixed(2)} ${(ptB.y+ny).toFixed(2)} L ${(ptB.x-nx).toFixed(2)} ${(ptB.y-ny).toFixed(2)} L ${(ptA.x-nx).toFixed(2)} ${(ptA.y-ny).toFixed(2)} Z`;
+  }
+
+  function buildBridgeConnectChain(elements, bw){
+    if(elements.length<2) return {chain:elements.map(el=>({el})),bridges:[]};
+    const nodes=elements.map(el=>{
+      const pts=samplePathBoundary(el);
+      let bb; try{ bb=el.getBBox(); }catch(e){ bb={x:0,y:0,width:0,height:0}; }
+      return {el,pts,cx:bb.x+bb.width/2,cy:bb.y+bb.height/2};
+    });
+    const chain=[nodes[0]];
+    const remaining=new Set(nodes.slice(1));
+    const bridges=[];
+    while(remaining.size>0){
+      const last=chain[chain.length-1];
+      let nearest=null, bestDist=Infinity;
+      for(const n of remaining){
+        const d=Math.hypot(n.cx-last.cx,n.cy-last.cy);
+        if(d<bestDist){ bestDist=d; nearest=n; }
+      }
+      if(!nearest) break;
+      const pair=closestPointPair(last.pts,nearest.pts);
+      if(pair.a&&pair.b){
+        bridges.push({ptA:pair.a,ptB:pair.b,dist:pair.dist,d:bridgePathD(pair.a,pair.b,bw)});
+      }
+      chain.push(nearest);
+      remaining.delete(nearest);
+    }
+    return {chain,bridges};
+  }
+
+  function bridgeAndMergeSelected(){
+    if(selection.size<2) return;
+    pushUndo();
+    const byColor={};
+    [...selection].forEach(idx=>{
+      const p=paths.value[idx];
+      if(!p||p.fill==='none') return;
+      (byColor[p.fill]=byColor[p.fill]||[]).push(p.el);
+    });
+    let totalMerged=0, totalBridges=0;
+    for(const [color,els] of Object.entries(byColor)){
+      if(els.length<2) continue;
+      const {bridges}=buildBridgeConnectChain(els,bridgeWidth.value);
+      const dParts=els.map(el=>getPathD(el)).filter(Boolean);
+      bridges.forEach(b=>{ if(b.d) dParts.push(b.d); });
+      if(!dParts.length) continue;
+      let target=els[0];
+      if(target.tagName!=='path'){
+        const p=document.createElementNS(NS,'path');
+        setElFill(p,color); target.parentNode.replaceChild(p,target); target=p;
+      }
+      target.setAttribute('d',dParts.join(' '));
+      target.setAttribute('fill-rule','nonzero');
+      els.slice(1).forEach(el=>el.remove());
+      totalMerged+=els.length-1;
+      totalBridges+=bridges.length;
+    }
+    selection.clear();
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=`Bridge-merged: ${totalMerged} paths removed, ${totalBridges} bridges. ${paths.value.length} remain.`;
+  }
+
+  function bridgeAndMergeByColor(){
+    if(!svgEl.value||!paths.value.length) return;
+    pushUndo();
+    const byColor={};
+    paths.value.forEach(p=>{
+      if(p.fill==='none') return;
+      (byColor[p.fill]=byColor[p.fill]||[]).push(p.el);
+    });
+    let totalMerged=0, totalBridges=0;
+    for(const [color,els] of Object.entries(byColor)){
+      if(els.length<2) continue;
+      const {bridges}=buildBridgeConnectChain(els,bridgeWidth.value);
+      const dParts=els.map(el=>getPathD(el)).filter(Boolean);
+      bridges.forEach(b=>{ if(b.d) dParts.push(b.d); });
+      if(!dParts.length) continue;
+      let target=els[0];
+      if(target.tagName!=='path'){
+        const p=document.createElementNS(NS,'path');
+        setElFill(p,color); target.parentNode.replaceChild(p,target); target=p;
+      }
+      target.setAttribute('d',dParts.join(' '));
+      target.setAttribute('fill-rule','nonzero');
+      els.slice(1).forEach(el=>el.remove());
+      totalMerged+=els.length-1;
+      totalBridges+=bridges.length;
+    }
+    selection.clear();
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=`Bridge-merged all: ${totalMerged} removed, ${totalBridges} bridges. ${paths.value.length} remain.`;
+  }
+
+  function addBgAndBridgeMerge(){
+    addBackgroundRect();
+    bridgeAndMergeByColor();
+    buildLayersFromColors();
+    statusMsg.value=`BG + Bridge-Merge + Layers done. ${paths.value.length} paths, ${colorList.value.length} colors.`;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // BRIDGE HOLES
+  // ══════════════════════════════════════════════════════════════
+  const bridgeWidth=ref(1.5); // px gap between bridge lines (visual slot width)
+
+  // Sample N evenly-spaced points from a subpath d-string using a temp SVG path
+  function sampleSubpath(d, n){
+    const tmp=document.createElementNS(NS,'path');
+    tmp.setAttribute('d',d);
+    const hidden=svgEl.value.appendChild(tmp);
+    const L=tmp.getTotalLength();
+    const pts=[];
+    for(let i=0;i<n;i++){
+      const pt=tmp.getPointAtLength(L*i/n);
+      pts.push({x:pt.x,y:pt.y,t:L*i/n});
+    }
+    hidden.remove();
+    return {pts,length:L};
+  }
+
+  // Split a path d into subpath strings (outer + holes)
+  function splitSubpaths(d){
+    // Split on 'Z' followed by whitespace and 'M' (case-insensitive)
+    const parts=d.match(/[Mm][^Mm]*/g)||[];
+    // Reconstruct subpaths: each starts at M and ends at Z (or end of string)
+    const subs=[];
+    let cur='';
+    for(const p of parts){
+      cur+=p;
+      if(/[Zz]/.test(p)){ subs.push(cur.trim()); cur=''; }
+    }
+    if(cur.trim()) subs.push(cur.trim());
+    return subs.filter(s=>s.length>2);
+  }
+
+  // Build the bridged path: for each hole subpath, find closest outer pt,
+  // splice a slit from outer→hole→back and continue
+  function bridgeHolesD(d, gapPx){
+    const subs=splitSubpaths(d);
+    if(subs.length<2) return d; // no holes
+
+    const SAMPLES=120;
+    // Sample outer contour
+    let outer=sampleSubpath(subs[0], SAMPLES);
+    let outerD=subs[0];
+
+    // Process each hole
+    for(let hi=1;hi<subs.length;hi++){
+      const hole=sampleSubpath(subs[hi], SAMPLES);
+      // Find closest point pair between current outer and hole
+      let best={dist:Infinity,oi:0,hi:0};
+      for(let oi=0;oi<outer.pts.length;oi++){
+        for(let hj=0;hj<hole.pts.length;hj++){
+          const dx=outer.pts[oi].x-hole.pts[hj].x;
+          const dy=outer.pts[oi].y-hole.pts[hj].y;
+          const d2=dx*dx+dy*dy;
+          if(d2<best.dist){best={dist:d2,oi,hi:hj};}
+        }
+      }
+
+      const op=outer.pts[best.oi];
+      const hp=hole.pts[best.hi];
+      // Perpendicular offset for gap (offset bridge lines slightly apart)
+      const dx=hp.x-op.x, dy=hp.y-op.y;
+      const len=Math.sqrt(dx*dx+dy*dy)||1;
+      const nx=-dy/len*gapPx*0.5, ny=dx/len*gapPx*0.5;
+
+      // Build combined path:
+      // 1. Outer from start→ outer bridge pt (op)
+      // 2. Line to hole bridge pt (hp) offset by -n (one side of slit)
+      // 3. Trace hole from hp (hole sample start = best.hi)
+      // 4. Close hole loop back to hp offset by +n
+      // 5. Line back to outer at op
+      // 6. Continue rest of outer
+
+      // We need to resample so we can split at the bridge points.
+      // Simpler: insert bridge as lines after the outer re-sampling.
+      // The outer is re-expressed as a polyline from the SAMPLES points.
+      const outerPts=outer.pts;
+      const holePts=hole.pts;
+
+      // Build outer polyline starting and ending at bridge index
+      const oi=best.oi;
+      const outerOrdered=[...outerPts.slice(oi), ...outerPts.slice(0,oi), outerPts[oi]];
+
+      // Build hole polyline starting at bridge index, going full loop
+      const hj=best.hi;
+      const holeOrdered=[...holePts.slice(hj), ...holePts.slice(0,hj), holePts[hj]];
+
+      // Bridge line 1: outer bridge point → hole bridge point (shifted -n)
+      const bp1={x:op.x-nx,y:op.y-ny};
+      const bp2={x:hp.x-nx,y:hp.y-ny};
+      const bp3={x:hp.x+nx,y:hp.y+ny};
+      const bp4={x:op.x+nx,y:op.y+ny};
+
+      // Compose the new combined path:
+      // M outer[0] → ... outer pts → L bp1 → L bp2 → (hole pts from hj) → L bp3 → L bp4 → (back to outer start) → Z
+      let newD='M '+outerOrdered[0].x.toFixed(2)+' '+outerOrdered[0].y.toFixed(2);
+      for(let i=1;i<outerOrdered.length-1;i++){
+        newD+=' L '+outerOrdered[i].x.toFixed(2)+' '+outerOrdered[i].y.toFixed(2);
+      }
+      // Bridge to hole
+      newD+=' L '+bp1.x.toFixed(2)+' '+bp1.y.toFixed(2);
+      newD+=' L '+bp2.x.toFixed(2)+' '+bp2.y.toFixed(2);
+      // Trace hole
+      for(let i=0;i<holeOrdered.length-1;i++){
+        newD+=' L '+holeOrdered[i].x.toFixed(2)+' '+holeOrdered[i].y.toFixed(2);
+      }
+      // Bridge back
+      newD+=' L '+bp3.x.toFixed(2)+' '+bp3.y.toFixed(2);
+      newD+=' L '+bp4.x.toFixed(2)+' '+bp4.y.toFixed(2);
+      newD+=' Z';
+
+      outerD=newD;
+      // Update outer for next hole iteration (re-sample the new merged path)
+      outer=sampleSubpath(outerD, SAMPLES);
+    }
+    return outerD;
+  }
+
+  // Count paths in selection that have holes (multiple subpaths)
+  const bridgeHoleCount=computed(()=>{
+    if(!selection.size) return 0;
+    return [...selection].filter(i=>{
+      const p=paths.value[i];
+      if(!p||p.el.tagName!=='path') return false;
+      const d=p.el.getAttribute('d')||'';
+      return splitSubpaths(d).length>1;
+    }).length;
+  });
+
+  // Count all paths in SVG with holes
+  const totalHoleCount=computed(()=>{
+    return paths.value.filter(p=>{
+      if(p.el.tagName!=='path') return false;
+      const d=p.el.getAttribute('d')||'';
+      return splitSubpaths(d).length>1;
+    }).length;
+  });
+
+  function selectAllWithHoles(){
+    selection.clear();
+    paths.value.forEach((p,i)=>{
+      if(p.el.tagName!=='path') return;
+      const d=p.el.getAttribute('d')||'';
+      if(splitSubpaths(d).length>1) selection.add(i);
+    });
+    updateHighlights();
+    statusMsg.value=`Selected ${selection.size} path(s) with holes.`;
+  }
+
+  function bridgeSelectedHoles(){
+    if(!selection.size||!svgLoaded.value) return;
+    pushUndo();
+    let n=0;
+    [...selection].forEach(idx=>{
+      const p=paths.value[idx];
+      if(!p||p.el.tagName!=='path') return;
+      const d=p.el.getAttribute('d')||'';
+      const subs=splitSubpaths(d);
+      if(subs.length<2) return;
+      const newD=bridgeHolesD(d, bridgeWidth.value);
+      if(newD!==d){
+        p.el.setAttribute('d',newD);
+        p.el.setAttribute('fill-rule','nonzero');
+        n++;
+      }
+    });
+    domVersion.value++;
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=n>0?`Bridged holes in ${n} path(s).`:`No paths with holes in selection.`;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // GRILLE LAYER BUILDER
+  // ══════════════════════════════════════════════════════════════
+
+  // Get bounding box of a path/shape element in SVG user space
+  function getElBBox(el){
+    try {
+      const bb=el.getBBox();
+      return {x:bb.x,y:bb.y,w:bb.width,h:bb.height,area:bb.width*bb.height};
+    } catch(e){ return {x:0,y:0,w:0,h:0,area:0}; }
+  }
+
+  // Check if bbox A is mostly inside bbox B (at least coverThresh fraction of A is within B)
+  function bboxInsideBBox(a,b,coverThresh=0.6){
+    const ix1=Math.max(a.x,b.x), iy1=Math.max(a.y,b.y);
+    const ix2=Math.min(a.x+a.w,b.x+b.w), iy2=Math.min(a.y+a.h,b.y+b.h);
+    if(ix2<=ix1||iy2<=iy1) return false;
+    const intersect=(ix2-ix1)*(iy2-iy1);
+    return (a.area>0) && (intersect/a.area>=coverThresh);
+  }
+
+  // Convert element path d to absolute-M form (for multi-subpath building)
+  function getPathD(el){
+    return el.getAttribute('d')||'';
+  }
+
+  // Build a grille layer: 1 solid base + 1 bridged foreground from selected paths.
+  // bgIdx = index of the background path (largest area), rest are slots.
+  function buildGrillePaths(bgEl, slotEls, gapPx){
+    const bgD=getPathD(bgEl);
+    const bgColor=bgEl.getAttribute('fill')||bgEl.style.fill||'#000000';
+
+    // Build the foreground path: bg subpaths + each slot as extra subpaths
+    // The bg outline forms the outer boundary, slots are holes (evenodd would work, but we bridge)
+    const bgSubs=splitSubpaths(bgD);
+    if(!bgSubs.length) return null;
+
+    // Collect slot subpaths: each slot path's d (may itself have subpaths)
+    const slotSubpaths=[];
+    for(const s of slotEls){
+      const d=getPathD(s);
+      const subs=splitSubpaths(d);
+      for(const sub of subs) slotSubpaths.push(sub);
+    }
+
+    if(!slotSubpaths.length) return null;
+
+    // Compose multi-subpath path: bg outer + all slot subpaths
+    const combinedD=bgSubs[0]+' '+slotSubpaths.join(' ');
+
+    // Bridge all the slots (holes) into a single continuous path
+    const bridgedD=bridgeHolesD(combinedD, gapPx);
+
+    return {
+      baseD: bgSubs[0],     // solid fill base
+      fgD: bridgedD,         // bridged foreground (the outer with holes bridged)
+      color: bgColor
+    };
+  }
+
+  // Manual override for grille BG color ('' = auto)
+  const grilleManualBgColor=ref('');
+  const grilleManualFgColor=ref('');
+
+  // Computed: info about current selection for grille mode
+  const grilleSelInfo=computed(()=>{
+    void domVersion.value;
+    if(!selection.size||selection.size<2){
+      return {ok:false,msg:selection.size?'Select at least 2 paths (slots + background)':'Select slot paths + background path',slots:0,bgColor:'',fgColor:'',fgColors:[]};
+    }
+    const sel=[...selection].map(i=>paths.value[i]).filter(Boolean);
+    // Find the background = largest area path
+    let bgIdx=-1, maxArea=0;
+    sel.forEach((p,i)=>{
+      const bb=getElBBox(p.el);
+      if(bb.area>maxArea){ maxArea=bb.area; bgIdx=i; }
+    });
+    if(bgIdx<0) return {ok:false,msg:'Could not detect background path',slots:0,bgColor:'',fgColor:'',fgColors:[]};
+    const bgP=sel[bgIdx];
+    const bgColor=normHex(bgP.fill||bgP.el.getAttribute('fill')||'#000000');
+    const slotPs=sel.filter((_,i)=>i!==bgIdx);
+    const slots=slotPs.length;
+    // Collect unique FG colors
+    const fgColors=[...new Set(slotPs.map(p=>normHex(p.fill||p.el.getAttribute('fill')||'#000000')))];
+    const fgColor=fgColors.length===1?fgColors[0]:`${fgColors.length} colors`;
+    // Use manual overrides if set
+    const resolvedBgColor=grilleManualBgColor.value||bgColor;
+    const resolvedFgColor=grilleManualFgColor.value||fgColor;
+    return {ok:true,msg:`Auto-detected: BG=${resolvedBgColor} (largest), ${slots} slots (FG=${resolvedFgColor}) → 2 paths`,slots,bgIdx,bgColor,fgColor,fgColors};
+  });
+
+  // Detected grille groups (auto mode)
+  const grilleGroups=ref([]);
+  const grilleGroupSel=ref(-1);
+
+  // Auto-detect groups: find clusters of small same-color paths inside a larger same-color path
+  function detectGrilleGroups(){
+    if(!svgLoaded.value) return;
+    const allPaths=paths.value;
+    // Build info with REAL paths.value index
+    const info=allPaths.map((p,realIdx)=>({
+      realIdx,el:p.el,
+      fill:normHex(p.fill||p.el.getAttribute('fill')||'#000000'),
+      bb:getElBBox(p.el)
+    })).filter(x=>x.el.tagName==='path');
+
+    if(!info.length){ grilleGroups.value=[]; return; }
+
+    const groups=[];
+    const usedAsBg=new Set();
+    const usedAsSlot=new Set();
+
+    // Sort by area descending so we process potential backgrounds first
+    const sorted=[...info].sort((a,b)=>b.bb.area-a.bb.area);
+
+    for(const bg of sorted){
+      if(usedAsBg.has(bg.realIdx)||usedAsSlot.has(bg.realIdx)) continue;
+      if(bg.bb.area<500) continue; // too small to be a background
+
+      // Find same-color paths that are inside this bg and significantly smaller
+      const slots=info.filter(s=>{
+        if(s.realIdx===bg.realIdx) return false;
+        if(usedAsSlot.has(s.realIdx)) return false;
+        if(s.fill!==bg.fill) return false; // must be same color (key for Lüftungsgitter)
+        if(s.bb.area>bg.bb.area*0.4) return false; // must be much smaller
+        if(!bboxInsideBBox(s.bb,bg.bb,0.5)) return false; // must be inside
+        return true;
+      });
+
+      if(slots.length>=2){ // need at least 2 slots to be worth it
+        const slotRealIdxs=slots.map(s=>s.realIdx);
+        groups.push({
+          bgIdx:bg.realIdx,   // real paths.value index
+          slots:slotRealIdxs, // real paths.value indices
+          color:bg.fill,
+          bgEl:bg.el
+        });
+        usedAsBg.add(bg.realIdx);
+        slotRealIdxs.forEach(i=>usedAsSlot.add(i));
+      }
+    }
+
+    grilleGroups.value=groups;
+    grilleGroupSel.value=-1;
+    statusMsg.value=groups.length?`Detected ${groups.length} grille group(s).`:'No grille groups detected.';
+  }
+
+  // Select all paths in a detected grille group for preview
+  function selectGrilleGroup(gi){
+    grilleGroupSel.value=gi;
+    const g=grilleGroups.value[gi];
+    if(!g) return;
+    selection.clear();
+    selection.add(g.bgIdx);
+    g.slots.forEach(i=>selection.add(i));
+    updateHighlights();
+    statusMsg.value=`Selected group ${gi+1}: ${g.slots.length} slots + background.`;
+  }
+
+  // Apply grille layer to current selection
+  function makeGrilleLayer(){
+    if(!grilleSelInfo.value.ok||!svgLoaded.value) return;
+    pushUndo();
+    const info=grilleSelInfo.value;
+    const sel=[...selection].map(i=>paths.value[i]).filter(Boolean);
+    // Find bg (largest area)
+    let bgP=null, maxArea=0;
+    sel.forEach(p=>{
+      const bb=getElBBox(p.el);
+      if(bb.area>maxArea){ maxArea=bb.area; bgP=p; }
+    });
+    if(!bgP) return;
+    const slotPs=sel.filter(p=>p!==bgP);
+
+    // Determine colors: manual override wins, else auto-detected
+    const bgColor=grilleManualBgColor.value||normHex(bgP.fill||bgP.el.getAttribute('fill')||'#000000');
+    // FG color: use manual override, or if all slots same color use that, else use BG color
+    const slotColors=[...new Set(slotPs.map(p=>normHex(p.fill||p.el.getAttribute('fill')||'#000000')))];
+    const fgColor=grilleManualFgColor.value||(slotColors.length===1?slotColors[0]:bgColor);
+
+    const result=buildGrillePaths(bgP.el, slotPs.map(p=>p.el), bridgeWidth.value);
+    if(!result){ statusMsg.value='Grille build failed — check path geometry.'; return; }
+
+    const parent=bgP.el.parentNode;
+    const insertBefore=bgP.el.nextSibling;
+
+    // Create solid base path (copy of background, solid)
+    const baseEl=document.createElementNS(NS,'path');
+    baseEl.setAttribute('d',result.baseD);
+    baseEl.setAttribute('fill',bgColor);
+    baseEl.removeAttribute('fill-rule');
+
+    // Create bridged foreground path (uses FG/slot color)
+    const fgEl=document.createElementNS(NS,'path');
+    fgEl.setAttribute('d',result.fgD);
+    fgEl.setAttribute('fill',fgColor);
+    fgEl.setAttribute('fill-rule','nonzero');
+
+    // Insert both paths where background was
+    parent.insertBefore(baseEl, insertBefore);
+    parent.insertBefore(fgEl, insertBefore);
+
+    // Remove original background and all slot paths
+    bgP.el.remove();
+    slotPs.forEach(p=>p.el.remove());
+
+    // Update selection to new paths
+    selection.clear();
+    domVersion.value++;
+    collectPaths(); collectLayers(); updateHighlights();
+    // Select the two new paths
+    const newBase=paths.value.findIndex(p=>p.el===baseEl);
+    const newFg=paths.value.findIndex(p=>p.el===fgEl);
+    if(newBase>=0) selection.add(newBase);
+    if(newFg>=0) selection.add(newFg);
+    updateHighlights();
+    statusMsg.value=`Made grille layer: ${slotPs.length+1} paths → 2 paths (base=${bgColor}, fg=${fgColor}).`;
+  }
+
+  // Apply makeGrilleLayer to all auto-detected groups
+  function autoGrilleAll(){
+    if(!grilleGroups.value.length||!svgLoaded.value) return;
+    pushUndo();
+    let total=0;
+    for(const g of grilleGroups.value){
+      const bgEl=paths.value[g.bgIdx]?.el;
+      if(!bgEl||!bgEl.isConnected) continue;
+      const slotEls=g.slots.map(i=>paths.value[i]?.el).filter(el=>el&&el.isConnected);
+      if(slotEls.length<2) continue;
+
+      const result=buildGrillePaths(bgEl, slotEls, bridgeWidth.value);
+      if(!result) continue;
+
+      const parent=bgEl.parentNode;
+      const insertBefore=bgEl.nextSibling;
+
+      const bgColor=result.color; // base uses BG color
+      const fgColor=g.fgColor||result.color; // fg uses detected slot color
+
+      const baseEl=document.createElementNS(NS,'path');
+      baseEl.setAttribute('d',result.baseD);
+      baseEl.setAttribute('fill',bgColor);
+      baseEl.removeAttribute('fill-rule');
+
+      const fgEl=document.createElementNS(NS,'path');
+      fgEl.setAttribute('d',result.fgD);
+      fgEl.setAttribute('fill',fgColor);
+      fgEl.setAttribute('fill-rule','nonzero');
+
+      parent.insertBefore(baseEl, insertBefore);
+      parent.insertBefore(fgEl, insertBefore);
+
+      bgEl.remove();
+      slotEls.forEach(el=>el.remove());
+      total++;
+    }
+    grilleGroups.value=[];
+    grilleGroupSel.value=-1;
+    selection.clear();
+    domVersion.value++;
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=total>0?`Auto-grille applied to ${total} group(s).`:'No groups applied.';
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // OPTIMIZE TAB
+  // ══════════════════════════════════════════════════════════════
+  const optimizeChecks=computed(()=>{
+    void domVersion.value; // reactive dependency
+    if(!svgLoaded.value||!paths.value.length) return [];
+    const items=[];
+    const n=paths.value.length;
+    const c=colorList.value.length;
+
+    // color count
+    items.push({id:'colors',severity:c>6?'error':c>4?'warn':'ok',
+      label:`${c} colors`,detail:c>6?`${c-6} over limit — Quantize to reduce`:`${c}/6 colors used`,count:c,ok:c<=6});
+
+    // object count
+    items.push({id:'objects',severity:n>50?'error':n>30?'warn':'ok',
+      label:`${n} objects`,detail:n>50?`${n-50} over limit — merge or delete paths`:`${n}/50 objects`,count:n,ok:n<=50});
+
+    // tiny paths
+    const tinyN=paths.value.filter(p=>elArea(p.el)<100).length;
+    items.push({id:'tiny',severity:tinyN>0?'warn':'ok',
+      label:`${tinyN} tiny paths`,detail:tinyN>0?`${tinyN} paths too small for embroidery`:'No tiny paths',count:tinyN,ok:tinyN===0});
+
+    // fill=none paths
+    const noneN=paths.value.filter(p=>p.fill==='none').length;
+    items.push({id:'none',severity:noneN>0?'warn':'ok',
+      label:`${noneN} fill=none`,detail:noneN>0?`${noneN} unfilled paths — invisible in embroidery`:'No invisible paths',count:noneN,ok:noneN===0});
+
+    // stroke-only paths
+    let strokeN=0;
+    paths.value.forEach(p=>{
+      if(p.fill!=='none') return;
+      const s=p.el.getAttribute('stroke')||p.el.style.stroke||'';
+      if(s&&s!=='none') strokeN++;
+    });
+    items.push({id:'strokes',severity:strokeN>0?'error':'ok',
+      label:`${strokeN} stroke-only`,detail:strokeN>0?`${strokeN} paths need Normalize Strokes fix`:'No stroke-only paths',count:strokeN,ok:strokeN===0});
+
+    // CSS fill overrides
+    let cssN=0;
+    paths.value.forEach(p=>{ if(p.el.style.fill&&p.el.style.fill!=='') cssN++; });
+    items.push({id:'css',severity:cssN>0?'warn':'ok',
+      label:`${cssN} CSS fill overrides`,detail:cssN>0?`${cssN} paths have inline CSS fill — may ignore color changes`:'No CSS fill overrides',count:cssN,ok:cssN===0});
+
+    // open paths
+    let openN=0;
+    paths.value.forEach(p=>{
+      if(p.el.tagName!=='path') return;
+      const d=(p.el.getAttribute('d')||'').trim().toUpperCase();
+      if(d&&!d.endsWith('Z')) openN++;
+    });
+    items.push({id:'open',severity:openN>0?'warn':'ok',
+      label:`${openN} open paths`,detail:openN>0?`${openN} paths not closed — may cause fill issues`:'All paths closed',count:openN,ok:openN===0});
+
+    // paths with holes (need bridge or backing layer)
+    const holeN=paths.value.filter(p=>{
+      if(p.el.tagName!=='path') return false;
+      const d=p.el.getAttribute('d')||'';
+      return splitSubpaths(d).length>1;
+    }).length;
+    items.push({id:'holes',severity:holeN>0?'warn':'ok',
+      label:`${holeN} paths with holes`,detail:holeN>0?`${holeN} paths have cutouts — use Bridge Holes (Layers tab) or separate backing layer`:'No holed paths',count:holeN,ok:holeN===0});
+
+    // narrow paths (< 1.5mm)
+    const narrowN=paths.value.filter(p=>{
+      if(p.fill==='none') return false;
+      try{ const bb=p.el.getBBox(); return Math.min(bb.width,bb.height)*pxToMM.value<1.5; }catch(e){ return false; }
+    }).length;
+    items.push({id:'narrow',severity:narrowN>0?'warn':'ok',
+      label:`${narrowN} narrow paths (<1.5mm)`,
+      detail:narrowN>0?`${narrowN} paths too narrow for fill stitch — use satin in Ink/Stitch`:'No dangerously narrow paths',count:narrowN,ok:narrowN===0});
+
+    // gradient fills
+    const gradN=gradientPaths.value;
+    items.push({id:'gradients',severity:gradN>0?'error':'ok',
+      label:`${gradN} gradient fills`,
+      detail:gradN>0?`${gradN} paths use gradients — not supported in embroidery`:'No gradient fills',count:gradN,ok:gradN===0});
+
+    // hoop fit
+    items.push({id:'hoop',severity:fitsInHoop.value?'ok':'error',
+      label:fitsInHoop.value?`Fits in ${selectedHoop.value.name}`:`Exceeds ${selectedHoop.value.name}`,
+      detail:`Design: ${designWidthMM.value}×${designHeightMM.value.toFixed(0)}mm · Hoop: ${selectedHoop.value.w}×${selectedHoop.value.h}mm`,
+      ok:fitsInHoop.value});
+
+    return items;
+  });
+
+  async function runOptimizeStep(id){
+    if(!svgLoaded.value) return;
+    pushUndo();
+    if(id==='colors'){
+      quantize();
+    } else if(id==='tiny'){
+      let n=0;
+      paths.value.forEach(p=>{ if(elArea(p.el)<100){ p.el.remove(); n++; } });
+      if(n){ collectPaths(); collectLayers(); }
+      statusMsg.value=`Removed ${n} tiny paths.`;
+    } else if(id==='none'){
+      let n=0;
+      paths.value.filter(p=>p.fill==='none').forEach(p=>{ p.el.remove(); n++; });
+      if(n){ collectPaths(); collectLayers(); }
+      statusMsg.value=`Removed ${n} fill=none paths.`;
+    } else if(id==='strokes'){
+      let n=0;
+      paths.value.forEach(p=>{
+        if(p.fill!=='none') return;
+        const stroke=p.el.getAttribute('stroke')||p.el.style.stroke||'';
+        if(!stroke||stroke==='none') return;
+        const hex=normHex(stroke);
+        if(!hex||hex==='none') return;
+        setElFill(p.el,hex); p.fill=hex;
+        p.el.setAttribute('stroke','none'); p.el.style.stroke='';
+        n++;
+      });
+      if(n){ collectPaths(); collectLayers(); }
+      statusMsg.value=`Normalized ${n} stroke-only paths.`;
+    } else if(id==='css'){
+      let n=0;
+      paths.value.forEach(p=>{
+        if(p.el.style.fill&&p.el.style.fill!==''){
+          const hex=normHex(p.el.style.fill);
+          if(hex){ p.el.setAttribute('fill',hex); p.el.style.fill=''; p.fill=hex; n++; }
+        }
+      });
+      collectPaths(); collectLayers(); bumpDom();
+      statusMsg.value=`Cleared ${n} CSS fill overrides.`;
+    } else if(id==='open'){
+      let n=0;
+      paths.value.forEach(p=>{
+        if(p.el.tagName!=='path') return;
+        const d=(p.el.getAttribute('d')||'').trim();
+        if(d&&!d.toUpperCase().endsWith('Z')){ p.el.setAttribute('d',d+' Z'); n++; }
+      });
+      collectPaths(); bumpDom();
+      statusMsg.value=`Closed ${n} open paths.`;
+    } else if(id==='holes'){
+      // Select all paths with holes and bridge them
+      selectAllWithHoles();
+      if(selection.size){
+        bridgeSelectedHoles();
+      } else {
+        statusMsg.value='No paths with holes found.';
+      }
+    } else if(id==='gradients'){
+      flattenGradients();
+    } else if(id==='hoop'){
+      scaleToHoop();
+    }
+    runEmbroideryChecks();
+  }
+
+  async function runAllOptimize(){
+    if(!svgLoaded.value) return;
+    pushUndo();
+    const steps=['strokes','css','open','none','tiny'];
+    for(const step of steps){ await runOptimizeStep(step); }
+    statusMsg.value=`All optimize steps complete. ${paths.value.length} paths remain.`;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // WINDOW EVENTS
+  // ══════════════════════════════════════════════════════════════
+  window.addEventListener('resize',()=>{ resizeLasso(); if(svgLoaded.value) fitToView(); });
+  window.loadSVGText=loadSVGText; // expose for testing
+  window._undo=undo; window._redo=redo; // expose for debugging
+  window._runStihl=runStihlPreset; // expose for testing
+
+  onMounted(()=>{
+    resizeLasso();
+    new ResizeObserver(()=>{resizeLasso();}).observe(canvasWrap.value||document.getElementById('canvas-wrap'));
+  });
+
+  function status_(msg){ statusMsg.value=msg; }
+
+  // expose toggleTool for template
+  return {
+    // refs
+    fileInput,canvasWrap,svgMount,lassoCv,tip,ctxMenu,
+    // svg state
+    svgLoaded,svgW,svgH,paths,layers,selection,
+    // ui
+    activeTab,tabs,statusMsg,statusHi,sidebarW,
+    tool,lassoMode,lassoColorFilter,lastSelectWasLasso,lassoMergeColors,lassoMergeTarget,
+    zoom,panX,panY,mountTransform,
+    bgMode,bgOptions,bgStyle,
+    // colors
+    colorList,colorCounts,swatchSel,selColors,transpColor,transpTolerance,
+    quantPal,quantDist,addPalColor,mergeFrom,mergeTo,
+    // auto
+    autoTarget,autoMaxDist,autoMinArea,autoDeleteTiny,autoGroupByColor,
+    autoRunning,autoProgress,autoLog,
+    autoMergeSameColor,autoCloseHolesBase,autoBridgeConnect,autoBridgeHoles,autoBuildLayers,
+    similarDist,similarPreview,
+    // fix issues
+    fixDeleteTiny,fixTinyArea,fixDeleteNone,fixNormalizeStrokes,fixClosePaths,fixMergeSameColor,fixRemoveDupes,
+    fixLog,fixRunning,
+    // outline
+    outlineWidth,outlineColor,outlineExpand,addOutlines,
+    // optimize tab
+    optimizeChecks,runOptimizeStep,runAllOptimize,
+    // colors combine
+    colorsCombineDist,colorsCombinePreview,
+    similarLiveCount,
+    // fill hole
+    fillHoleDetected,fillHoleTargetIdx,
+    // remove small
+    removeSmallArea,removeSmallCount,
+    // layer builder
+    layerBuilderBaseColor,
+    // bridge holes
+    bridgeWidth,bridgeHoleCount,totalHoleCount,bridgeSelectedHoles,selectAllWithHoles,
+    // design size ruler
+    designWidthMM,pxToMM,designHeightMM,
+    // simplify
+    simplifyEpsilon,simplifySelected,
+    // gradient flattener
+    gradientPaths,flattenGradients,
+    // hoop checker
+    HOOP_PRESETS,selectedHoopIdx,selectedHoop,fitsInHoop,hoopGroups,scaleToHoop,
+    // centering & mirror
+    centerDesign,mirrorSelection,
+    // background helper
+    bgHelperColor,bgHelperMargin,bgHelperMode,bgHelperAutoColor,addBackgroundRect,
+    // bridge-connect & merge
+    bridgeAndMergeSelected,bridgeAndMergeByColor,addBgAndBridgeMerge,
+    // grille layer builder
+    grilleSelInfo,grilleGroups,grilleGroupSel,grilleManualBgColor,grilleManualFgColor,
+    makeGrilleLayer,detectGrilleGroups,selectGrilleGroup,autoGrilleAll,
+    // modals
+    showRecolorModal,recolorVal,showNewLayerModal,newLayerName,showToLayerModal,toLayerIdx,
+    ctxItems,
+    // stats
+    statsData,embroideryChecks,
+    // undo
+    undoStack,redoStack,
+    // methods
+    triggerLoad,onFileChange,onDrop,
+    toggleTool,
+    selectAll,invertSel,clearSel,selectByColor,toggleLassoColor,toggleLassoMerge,
+    mergePaths,closeHoles,setTransparent,deleteSelected,applyRecolor,doLassoColorMerge,
+    isTranspColor,deleteTransp,hideTransp,unhideAll,
+    loadStihlPal,addToPal,quantize,doColorMerge,onSwatchCtx,
+    runStihlPreset,runAuto,previewSimilar,applySimilar,
+    runFixIssues,
+    detectFillHole,applyFillHole,cancelFillHole,
+    applyCombineSimilar,combineIntoThis,
+    removeSmallPaths,
+    buildLayersFromColors,make2LayerBGDetail,moveLayerUp,moveLayerDown,
+    layerPathCount,layerDomColor,toggleLayer,showAllLayers,soloLayer,
+    createLayer,deleteLayer,moveToLayer,autoGroupByColorNow,selectLayer,
+    targetLayerCount,mergeToNLayers,
+    refreshStats,
+    exportSVG,
+    hideCtx,
+    fitToView,setZoom,
+    moveSelectionUp,moveSelectionDown,
+    onWheel,onCanvasDown,onCanvasMove,onCanvasUp,onCanvasBgClick,
+    startResize,
+  };
+}
+}).mount('#app');
+</script>
+</body>
+</html>

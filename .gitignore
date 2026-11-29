@@ -1,0 +1,12 @@
+.DS_Store
+*.log
+node_modules/
+*.hprof
+.env
+
+# Test screenshots (not part of the app)
+grille-test-*.png
+screenshot_*.png
+webapp-*.png
+v2-*.png
+test-*.png

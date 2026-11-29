@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sample: Ventilation grille — demonstrates Grille Layer Builder -->
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" viewBox="0 0 300 200">
+  <!-- Background plate -->
+  <rect x="10" y="10" width="280" height="180" fill="#1b1b1b" rx="8"/>
+  <!-- Grille slots (orange) -->
+  <rect x="30" y="35" width="240" height="18" fill="#f0641e" rx="3"/>
+  <rect x="30" y="65" width="240" height="18" fill="#f0641e" rx="3"/>
+  <rect x="30" y="95" width="240" height="18" fill="#f0641e" rx="3"/>
+  <rect x="30" y="125" width="240" height="18" fill="#f0641e" rx="3"/>
+  <rect x="30" y="155" width="240" height="18" fill="#f0641e" rx="3"/>
+</svg>
