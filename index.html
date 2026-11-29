@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>SVG Embroidery Studio</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='%231a1a1a'/><line x1='6' y1='10' x2='26' y2='10' stroke='%23f0641e' stroke-width='2.5' stroke-linecap='round'/><line x1='6' y1='16' x2='26' y2='16' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round'/><line x1='6' y1='22' x2='26' y2='22' stroke='%23555555' stroke-width='2.5' stroke-linecap='round'/></svg>">
 <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
 <style>
 /* ── Reset & base ── */
@@ -535,6 +536,30 @@ label.mini{font-size:10px;color:var(--muted);}
           </div>
         </div>
         <div style="font-size:9px;color:var(--muted);margin-top:3px;">Click=select · Right-click=options · Number=thread order</div>
+      </div>
+
+      <!-- Color Merge Tree -->
+      <div class="section" style="background:#0a1a0a;border-radius:4px;padding:8px;margin-bottom:6px;">
+        <div class="sec-title" style="color:#9cf;">🌳 Color Merge Tree</div>
+        <div v-if="colorList.length < 2" style="color:var(--muted);font-size:11px;">Need ≥2 colors.</div>
+        <div v-else>
+          <div class="row-tight" style="margin-bottom:6px;">
+            <label class="mini">Metric:</label>
+            <select v-model="colorTreeMetric" style="flex:1;background:#222;color:#ccc;border:1px solid #555;border-radius:3px;font-size:11px;padding:1px 3px;">
+              <option value="rgb">Euclidean RGB</option>
+              <option value="weighted">Weighted RGB</option>
+              <option value="perceptual">Perceptual (CIE76)</option>
+            </select>
+          </div>
+          <div style="font-size:10px;color:var(--muted);margin-bottom:5px;">Click an inner node to preview merging those colors. Bottom = most similar pairs.</div>
+          <div v-if="colorTree" style="font-size:10px;overflow-x:auto;padding-bottom:4px;">
+            <color-tree-node :node="colorTree" :preview-node="colorTreePreviewNode" @preview="previewColorMerge"></color-tree-node>
+          </div>
+          <div v-if="colorTreePreviewNode" style="display:flex;gap:4px;margin-top:6px;">
+            <button @click="acceptColorMergePreview" class="btn-ok" style="flex:1;">✓ Accept merge</button>
+            <button @click="resetColorMergePreview" style="flex:1;">✕ Reset</button>
+          </div>
+        </div>
       </div>
 
       <div class="section">
@@ -1159,6 +1184,80 @@ function setElFill(el, color){
 }
 
 // ═══════════════════════════════════════════════════════════════
+// COLOR TREE HELPERS
+// ═══════════════════════════════════════════════════════════════
+function rgbToLab(r,g,b){
+  let rl=r/255,gl=g/255,bl=b/255;
+  rl=rl>0.04045?((rl+0.055)/1.055)**2.4:rl/12.92;
+  gl=gl>0.04045?((gl+0.055)/1.055)**2.4:gl/12.92;
+  bl=bl>0.04045?((bl+0.055)/1.055)**2.4:bl/12.92;
+  const x=(rl*0.4124564+gl*0.3575761+bl*0.1804375)/0.95047;
+  const y=(rl*0.2126729+gl*0.7151522+bl*0.0721750)/1.00000;
+  const z=(rl*0.0193339+gl*0.1191920+bl*0.9503041)/1.08883;
+  const f=t=>t>0.008856?t**(1/3):(7.787*t+16/116);
+  return[116*f(y)-16,500*(f(x)-f(y)),200*(f(y)-f(z))];
+}
+function colorDistLab(h1,h2){
+  const r1=parseInt(h1.slice(1,3),16),g1=parseInt(h1.slice(3,5),16),b1=parseInt(h1.slice(5,7),16);
+  const r2=parseInt(h2.slice(1,3),16),g2=parseInt(h2.slice(3,5),16),b2=parseInt(h2.slice(5,7),16);
+  const[L1,a1,bb1]=rgbToLab(r1,g1,b1);
+  const[L2,a2,bb2]=rgbToLab(r2,g2,b2);
+  return Math.sqrt((L1-L2)**2+(a1-a2)**2+(bb1-bb2)**2);
+}
+function buildColorTree(colors,metric){
+  let nodes=colors.map(c=>({type:'leaf',color:c,colors:[c]}));
+  while(nodes.length>1){
+    let bestD=Infinity,bestI=0,bestJ=1;
+    for(let i=0;i<nodes.length;i++){
+      for(let j=i+1;j<nodes.length;j++){
+        let d=Infinity;
+        for(const ci of nodes[i].colors)for(const cj of nodes[j].colors){const dd=metric(ci,cj);if(dd<d)d=dd;}
+        if(d<bestD){bestD=d;bestI=i;bestJ=j;}
+      }
+    }
+    const merged={type:'node',left:nodes[bestI],right:nodes[bestJ],distance:bestD,colors:[...nodes[bestI].colors,...nodes[bestJ].colors]};
+    nodes=nodes.filter((_,k)=>k!==bestI&&k!==bestJ);
+    nodes.push(merged);
+  }
+  return nodes[0];
+}
+
+// ═══════════════════════════════════════════════════════════════
+// COLOR TREE COMPONENT
+// ═══════════════════════════════════════════════════════════════
+const ColorTreeNode={
+  name:'color-tree-node',
+  props:['node','previewNode'],
+  emits:['preview'],
+  template:`
+    <div style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;">
+      <div v-if="node.type==='node'" style="display:flex;gap:2px;align-items:flex-end;">
+        <color-tree-node :node="node.left" :preview-node="previewNode" @preview="$emit('preview',$event)"></color-tree-node>
+        <color-tree-node :node="node.right" :preview-node="previewNode" @preview="$emit('preview',$event)"></color-tree-node>
+      </div>
+      <div @click="node.type==='node'&&$emit('preview',node)"
+        :title="node.type==='node'?'Click to preview merging these '+node.colors.length+' colors (ΔE='+node.distance.toFixed(1)+')':node.color"
+        :style="{
+          background:node.type==='leaf'?node.color:'transparent',
+          border:node===previewNode?'2px solid #9f9':node.type==='node'?'1px solid #555':'1px solid #333',
+          borderRadius:'3px',
+          width:node.type==='leaf'?'20px':(8+node.colors.length*5)+'px',
+          height:'16px',
+          cursor:node.type==='node'?'pointer':'default',
+          display:'flex',alignItems:'center',justifyContent:'center',
+          fontSize:'8px',color:'#888',position:'relative',
+          boxShadow:node===previewNode?'0 0 4px #9f9':'none',
+        }">
+        <span v-if="node.type==='node'" style="font-size:8px;color:#aaa;">{{node.colors.length}}</span>
+        <div v-if="node.type==='node'" style="position:absolute;top:-7px;left:0;right:0;border-top:1px solid #444;"></div>
+      </div>
+      <div v-if="node.type==='node'" style="font-size:8px;color:#666;white-space:nowrap;">{{node.distance.toFixed(0)}}</div>
+      <div v-if="node.type==='leaf'" style="font-size:7px;color:#666;white-space:nowrap;max-width:22px;overflow:hidden;">{{node.color.slice(1)}}</div>
+    </div>
+  `
+};
+
+// ═══════════════════════════════════════════════════════════════
 // VUE APP
 // ═══════════════════════════════════════════════════════════════
 createApp({
@@ -1410,6 +1509,56 @@ setup(){
 
   // ── Colors tab: Combine Similar ──
   const colorsCombineDist=ref(8);
+
+  // ── Color Merge Tree ──
+  const colorTreeMetric=ref('perceptual');
+  const colorTreePreviewNode=ref(null);
+  const colorTreePreviewSave=ref(null);
+  const colorTree=computed(()=>{
+    void domVersion.value;
+    const colors=colorList.value.map(c=>c.hex).filter(c=>c&&c!=='none');
+    if(colors.length<2) return null;
+    const metric=colorTreeMetric.value==='rgb'
+      ?(a,b)=>{const r1=parseInt(a.slice(1,3),16),g1=parseInt(a.slice(3,5),16),b1=parseInt(a.slice(5,7),16),r2=parseInt(b.slice(1,3),16),g2=parseInt(b.slice(3,5),16),b2=parseInt(b.slice(5,7),16);return Math.sqrt((r1-r2)**2+(g1-g2)**2+(b1-b2)**2);}
+      :colorTreeMetric.value==='weighted'
+      ?(a,b)=>{const r1=parseInt(a.slice(1,3),16),g1=parseInt(a.slice(3,5),16),b1=parseInt(a.slice(5,7),16),r2=parseInt(b.slice(1,3),16),g2=parseInt(b.slice(3,5),16),b2=parseInt(b.slice(5,7),16);return Math.sqrt(2*(r1-r2)**2+4*(g1-g2)**2+3*(b1-b2)**2);}
+      :colorDistLab;
+    return buildColorTree(colors,metric);
+  });
+  function previewColorMerge(node){
+    if(colorTreePreviewSave.value) resetColorMergePreview();
+    colorTreePreviewSave.value=paths.value.map(p=>({el:p.el,fill:p.fill}));
+    colorTreePreviewNode.value=node;
+    // pick dominant color by total area
+    let dominantColor=node.colors[0];
+    let dominantArea=0;
+    for(const c of node.colors){
+      const area=paths.value.filter(p=>p.fill===c).reduce((s,p)=>{try{const b=p.el.getBBox();return s+b.width*b.height;}catch(e){return s;}},0);
+      if(area>dominantArea){dominantArea=area;dominantColor=c;}
+    }
+    paths.value.forEach(p=>{
+      if(node.colors.includes(p.fill)&&p.fill!==dominantColor){
+        p.el.setAttribute('fill',dominantColor); p.el.style.fill=''; p.fill=dominantColor;
+      }
+    });
+    domVersion.value++;
+    statusMsg.value=`Preview: merging ${node.colors.length} colors → ${dominantColor} (ΔE=${node.distance.toFixed(1)})`;
+  }
+  function acceptColorMergePreview(){
+    if(!colorTreePreviewSave.value) return;
+    pushUndo();
+    colorTreePreviewSave.value=null; colorTreePreviewNode.value=null;
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value='Color merge accepted.';
+  }
+  function resetColorMergePreview(){
+    if(!colorTreePreviewSave.value) return;
+    colorTreePreviewSave.value.forEach(({el,fill})=>{el.setAttribute('fill',fill);el.style.fill='';});
+    paths.value.forEach(p=>{const s=colorTreePreviewSave.value.find(x=>x.el===p.el);if(s)p.fill=s.fill;});
+    colorTreePreviewSave.value=null; colorTreePreviewNode.value=null;
+    domVersion.value++;
+    statusMsg.value='Color merge preview reset.';
+  }
   const colorsCombinePreview=computed(()=>{
     if(!paths.value.length) return {from:0,to:0};
     const counts={};
@@ -4126,6 +4275,8 @@ setup(){
     optimizeChecks,runOptimizeStep,runAllOptimize,
     // colors combine
     colorsCombineDist,colorsCombinePreview,
+    colorTreeMetric,colorTree,colorTreePreviewNode,colorTreePreviewSave,
+    previewColorMerge,acceptColorMergePreview,resetColorMergePreview,
     similarLiveCount,
     // fill hole
     fillHoleDetected,fillHoleTargetIdx,
@@ -4190,7 +4341,7 @@ setup(){
     startResize,
   };
 }
-}).mount('#app');
+}).component('color-tree-node', ColorTreeNode).mount('#app');
 </script>
 </body>
 </html>
