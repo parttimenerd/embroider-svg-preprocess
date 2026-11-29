@@ -149,8 +149,15 @@ label.mini{font-size:10px;color:var(--muted);}
     <h1>⛓ SVG Embroidery Studio</h1>
     <button @click="triggerLoad">📂 Load</button>
     <input ref="fileInput" type="file" accept=".svg" style="display:none" @change="onFileChange">
+    <select @change="loadSample($event.target.value);$event.target.value=''" style="background:#222;color:#ccc;border:1px solid #555;border-radius:4px;padding:2px 4px;font-size:12px;" title="Load a sample file">
+      <option value="">⬇ Sample…</option>
+      <option value="samples/ring.svg">Ring (Bridge Holes)</option>
+      <option value="samples/grille.svg">Grille (Layer Builder)</option>
+      <option value="samples/logo.svg">Logo (Bridge-Merge)</option>
+    </select>
     <button v-if="hasStoredSave&&!svgLoaded" @click="loadFromStorage" title="Restore last autosaved session" style="background:#1a2a1a;border-color:#4a8;color:#9fa;">💾 Restore</button>
     <div class="row-tight" style="margin-left:auto;gap:3px;">
+      <a href="https://github.com/parttimenerd/embroider-svg-preprocess" target="_blank" rel="noopener" title="GitHub repo" style="color:var(--muted);font-size:11px;text-decoration:none;padding:2px 4px;border:1px solid #444;border-radius:4px;">GitHub</a>
       <label class="mini">W:</label>
       <input type="number" v-model.number="designWidthMM" min="10" max="500" style="width:48px;" title="Design width in mm">
       <label class="mini">mm</label>
@@ -1332,6 +1339,14 @@ setup(){
   // ══════════════════════════════════════════════════════════════
   function triggerLoad(){ fileInput.value.click(); }
   function onFileChange(e){ const f=e.target.files[0]; if(f) readFile(f); e.target.value=''; }
+  async function loadSample(url){
+    if(!url) return;
+    try{
+      const r=await fetch(url); if(!r.ok) throw new Error(r.status);
+      const txt=await r.text();
+      loadSVGText(txt, url.split('/').pop());
+    }catch(e){ statusMsg.value=`Could not load sample: ${e.message}`; }
+  }
   function onDrop(e){ const f=e.dataTransfer.files[0]; if(f&&f.name.endsWith('.svg')) readFile(f); }
 
   function readFile(file){
@@ -3796,7 +3811,7 @@ setup(){
     // undo
     undoStack,redoStack,
     // methods
-    triggerLoad,onFileChange,onDrop,
+    triggerLoad,onFileChange,onDrop,loadSample,
     saveToStorage,loadFromStorage,clearStorage,hasStoredSave,svgFileName,
     toggleTool,
     selectAll,invertSel,clearSel,selectByColor,toggleLassoColor,toggleLassoMerge,
