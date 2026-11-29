@@ -2435,7 +2435,8 @@ setup(){
     const str=new XMLSerializer().serializeToString(clone);
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([str],{type:'image/svg+xml'}));
-    a.download='embroidery_'+Date.now()+'.svg';
+    const baseName=(svgFileName.value||'embroidery').replace(/\.svg$/i,'');
+    a.download=baseName+'_embr.svg';
     a.click();
     statusMsg.value='Exported SVG.';
   }
