@@ -826,6 +826,20 @@ label.mini{font-size:10px;color:var(--muted);}
     <div :style="hoopOverlayStyle"></div>
   </div>
 
+  <!-- Stitch preview overlay — same transform as svg-mount -->
+  <div v-if="stitchPreview && svgLoaded && stitchPaths.length" :style="mountTransform" style="position:absolute;top:0;left:0;pointer-events:none;">
+    <svg :width="svgW" :height="svgH" :viewBox="`0 0 ${svgW} ${svgH}`" xmlns="http://www.w3.org/2000/svg" style="overflow:visible;">
+      <defs>
+        <clipPath v-for="(sp,i) in stitchPaths" :key="'clip'+i" :id="'stitch-clip-'+i">
+          <path :d="sp.d"/>
+        </clipPath>
+      </defs>
+      <g v-for="(sp,i) in stitchPaths" :key="'sp'+i" :clip-path="`url(#stitch-clip-${i})`">
+        <line v-for="(ln,j) in sp.lines" :key="j" :x1="ln.x1" :y1="ln.y1" :x2="ln.x2" :y2="ln.y2" :stroke="sp.color" stroke-width="1" stroke-opacity="0.75"/>
+      </g>
+    </svg>
+  </div>
+
   <canvas id="lasso-cv" ref="lassoCv" :style="{pointerEvents: tool==='lasso'?'auto':'none'}"></canvas>
 
   <!-- BG buttons -->
@@ -848,6 +862,19 @@ label.mini{font-size:10px;color:var(--muted);}
     <button @click="undo" :disabled="!undoStack.length" title="⌘Z">↩ Undo</button>
     <button @click="exportSVG(false)" class="btn-blue" title="Download SVG">⬇ Export</button>
     <button class="btn-ok" @click="addBgAndBridgeMerge" :disabled="!svgLoaded||autoRunning" title="Add background, bridge-merge all colors, build layers">⚡ BG+Merge</button>
+    <button :class="{['btn-active']:stitchPreview}" @click="stitchPreview=!stitchPreview" title="Toggle stitch preview — visualizes scan-line fill approximation">🧵 {{stitchPreview?'SVG':'Stitches'}}</button>
+  </div>
+
+  <!-- Stitch preview toolbar -->
+  <div v-if="svgLoaded && stitchPreview" style="position:absolute;top:44px;left:0;right:0;background:#1a1a2e;border-bottom:1px solid #333;padding:4px 10px;display:flex;align-items:center;gap:10px;z-index:12;font-size:11px;flex-wrap:wrap;">
+    <span style="color:#9cf;font-weight:600;">🧵 Stitch Preview</span>
+    <label style="color:var(--muted);">Length:</label>
+    <input type="range" v-model.number="stitchSettings.lengthMm" min="1" max="8" step="0.5" style="width:70px;">
+    <span style="color:#eee;min-width:28px;">{{stitchSettings.lengthMm}}mm</span>
+    <label style="color:var(--muted);">Angle:</label>
+    <input type="range" v-model.number="stitchSettings.angleDeg" min="0" max="175" step="5" style="width:70px;">
+    <span style="color:#eee;min-width:28px;">{{stitchSettings.angleDeg}}°</span>
+    <span v-if="stitchEstimate" style="color:#9f9;font-size:11px;margin-left:8px;">⏱ {{stitchEstimate.timeStr}} · {{stitchEstimate.detail}}</span>
   </div>
 
   <!-- Drop hint -->
@@ -2954,6 +2981,65 @@ setup(){
     statusMsg.value=`K-means clustering → ${palette.length} colors (${remapped} paths remapped).`;
   }
 
+  // ── Stitch Preview ──
+  const stitchPreview=ref(false);
+  const stitchSettings=reactive({lengthMm:3, angleDeg:45});
+
+  const stitchPaths=computed(()=>{
+    void domVersion.value;
+    if(!stitchPreview.value||!svgEl.value||!paths.value.length) return [];
+    const angleRad=stitchSettings.angleDeg*Math.PI/180;
+    const spacingPx=stitchSettings.lengthMm/Math.max(pxToMM.value,0.001);
+    const result=[];
+    for(const p of paths.value){
+      if(p.fill==='none') continue;
+      let bbox; try{ bbox=p.el.getBBox(); }catch(e){ continue; }
+      const {x,y,width,height}=bbox;
+      if(width<1||height<1) continue;
+      const d=p.el.getAttribute('d')||'';
+      if(!d) continue;
+      const cx=x+width/2, cy=y+height/2;
+      // extend scan range to cover rotated bbox
+      const diag=Math.sqrt(width*width+height*height);
+      const perpAngle=angleRad+Math.PI/2;
+      const lines=[];
+      // step along perpendicular direction
+      const stepX=Math.cos(perpAngle)*spacingPx;
+      const stepY=Math.sin(perpAngle)*spacingPx;
+      const nSteps=Math.ceil(diag/spacingPx)+2;
+      for(let s=-nSteps;s<=nSteps;s++){
+        const ox=cx+stepX*s;
+        const oy=cy+stepY*s;
+        // extend line far enough in stitch direction to cover bbox
+        const ext=diag+spacingPx;
+        const x1=ox+Math.cos(angleRad)*ext;
+        const y1=oy+Math.sin(angleRad)*ext;
+        const x2=ox-Math.cos(angleRad)*ext;
+        const y2=oy-Math.sin(angleRad)*ext;
+        lines.push({x1:+x1.toFixed(2),y1:+y1.toFixed(2),x2:+x2.toFixed(2),y2:+y2.toFixed(2)});
+      }
+      result.push({d, color:p.fill, lines});
+    }
+    return result;
+  });
+
+  const stitchEstimate=computed(()=>{
+    if(!stitchPaths.value.length) return null;
+    const totalStitches=stitchPaths.value.reduce((sum,sp)=>sum+sp.lines.length,0);
+    const colorCount=new Set(stitchPaths.value.map(sp=>sp.color)).size;
+    const colorChanges=Math.max(0,colorCount-1);
+    const stitchSeconds=totalStitches/500*60;
+    const colorChangeSeconds=colorChanges*20;
+    const totalSeconds=Math.round(stitchSeconds+colorChangeSeconds);
+    const mins=Math.floor(totalSeconds/60);
+    const secs=totalSeconds%60;
+    return {
+      totalStitches,
+      colorChanges,
+      timeStr:mins>0?`~${mins}m ${secs}s`:`~${secs}s`,
+      detail:`${totalStitches.toLocaleString()} stitches · ${colorChanges} color changes`
+    };
+  });
 
   function buildLayersFromColors(){
     if(!svgEl.value||!paths.value.length) return;
@@ -4093,6 +4179,8 @@ setup(){
     selectionColors,keepOnlyColor,deselectColor,
     mergeToOptimalPalette,autoClusterColors,
     targetLayerCount,mergeToNLayers,
+    // stitch preview
+    stitchPreview,stitchSettings,stitchPaths,stitchEstimate,
     refreshStats,
     exportSVG,
     hideCtx,
