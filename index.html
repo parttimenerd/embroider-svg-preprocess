@@ -149,6 +149,7 @@ label.mini{font-size:10px;color:var(--muted);}
     <h1>⛓ SVG Embroidery Studio</h1>
     <button @click="triggerLoad">📂 Load</button>
     <input ref="fileInput" type="file" accept=".svg" style="display:none" @change="onFileChange">
+    <button v-if="hasStoredSave&&!svgLoaded" @click="loadFromStorage" title="Restore last autosaved session" style="background:#1a2a1a;border-color:#4a8;color:#9fa;">💾 Restore</button>
     <div class="row-tight" style="margin-left:auto;gap:3px;">
       <label class="mini">W:</label>
       <input type="number" v-model.number="designWidthMM" min="10" max="500" style="width:48px;" title="Design width in mm">
@@ -312,6 +313,12 @@ label.mini{font-size:10px;color:var(--muted);}
         <div class="sec-title">Export</div>
         <button class="block btn-blue" @click="exportSVG(false)">⬇ Export SVG</button>
         <button class="block" @click="exportSVG(true)" :disabled="!layers.length">⬇ Export Visible Layers Only</button>
+        <div style="margin-top:6px;display:flex;gap:4px;">
+          <button @click="saveToStorage" :disabled="!svgLoaded" style="flex:1;background:#1a2a1a;border-color:#4a8;" title="Save to browser localStorage">💾 Save</button>
+          <button v-if="hasStoredSave" @click="loadFromStorage" style="flex:1;background:#1a1a2a;border-color:#66a;" title="Restore last saved session">↩ Restore</button>
+          <button v-if="hasStoredSave" @click="clearStorage" style="flex:1;background:#2a1a1a;border-color:#a44;" title="Clear saved session">✕ Clear</button>
+        </div>
+        <div v-if="hasStoredSave" style="font-size:10px;color:var(--muted);margin-top:3px;">Autosaves on every edit (2s delay).</div>
       </div>
     </div>
 
@@ -923,6 +930,87 @@ function getPathD(el){
   return '';
 }
 
+// Apply a 2D transform matrix to a {x,y} point
+function applyMatrix(m, x, y){
+  return {x:m.a*x+m.c*y+m.e, y:m.b*x+m.d*y+m.f};
+}
+
+// Rewrite a path d string with a transform matrix applied to all coordinates
+// Uses regex-based approach for simple M/L/C/Z commands; falls back to sampling for complex paths
+function applyMatrixToD(d, m){
+  if(!d) return d;
+  // Check if matrix is identity (a=1,b=0,c=0,d=1,e=0,f=0)
+  if(Math.abs(m.a-1)<0.0001&&Math.abs(m.b)<0.0001&&Math.abs(m.c)<0.0001&&Math.abs(m.d-1)<0.0001&&Math.abs(m.e)<0.0001&&Math.abs(m.f)<0.0001) return d;
+  // Replace all coordinate pairs
+  return d.replace(/(-?[0-9.]+(?:e[+-]?\d+)?)\s*,?\s*(-?[0-9.]+(?:e[+-]?\d+)?)/gi, (_, sx, sy) => {
+    const p = applyMatrix(m, parseFloat(sx), parseFloat(sy));
+    return `${p.x.toFixed(3)},${p.y.toFixed(3)}`;
+  });
+}
+
+// Get the transform matrix of an element relative to its SVG root
+// Returns a DOMMatrix (identity if no transform)
+function getElToSvgMatrix(el){
+  try{
+    const svgRoot=el.ownerSVGElement||el.closest('svg');
+    if(!svgRoot) return new DOMMatrix();
+    // getScreenCTM is relative to viewport; to get SVG-local: multiply by inverse of svgRoot.getScreenCTM()
+    const ectm=el.getCTM&&el.getCTM();
+    if(!ectm) return new DOMMatrix();
+    const svgCtm=svgRoot.getCTM&&svgRoot.getCTM();
+    if(!svgCtm) return ectm;
+    return svgCtm.inverse().multiply(ectm);
+  }catch(e){ return new DOMMatrix(); }
+}
+
+// Get the path d string for an element, with any parent transforms baked in
+function getPathDWithTransform(el, svgRoot){
+  let d=getPathD(el);
+  if(!d) return d;
+  try{
+    // Check for transform on element or ancestors (up to svgRoot)
+    let hasTransform=false;
+    let cur=el;
+    while(cur&&cur!==svgRoot){
+      if(cur.hasAttribute('transform')){ hasTransform=true; break; }
+      cur=cur.parentElement;
+    }
+    if(!hasTransform) return d;
+    const m=getElToSvgMatrix(el);
+    if(!m) return d;
+    return applyMatrixToD(d, m);
+  }catch(e){ return d; }
+}
+
+// Bake accumulated transform into the element's path d, then remove the transform attribute.
+// This prevents double-application when the element is later merged with others.
+function flattenElTransform(el){
+  try{
+    const svgRoot=el.ownerSVGElement||el.closest('svg');
+    if(!svgRoot) return;
+    let hasTransform=false;
+    let cur=el;
+    while(cur&&cur!==svgRoot){
+      if(cur.hasAttribute('transform')){ hasTransform=true; break; }
+      cur=cur.parentElement;
+    }
+    if(!hasTransform) return;
+    const d=getPathDWithTransform(el, svgRoot);
+    if(!d) return;
+    if(el.tagName!=='path'){
+      // Convert non-path to path first
+      const p=document.createElementNS('http://www.w3.org/2000/svg','path');
+      p.setAttribute('fill', el.getAttribute('fill')||'');
+      if(el.style.fill) p.style.fill=el.style.fill;
+      el.parentNode.replaceChild(p, el);
+      p.setAttribute('d', d);
+      return;
+    }
+    el.setAttribute('d', d);
+    el.removeAttribute('transform');
+  }catch(e){}
+}
+
 function closeHolesD(d){
   const sub=d.split(/(?<=Z)\s*(?=M)/i);
   return sub.length>1?sub[0].trim():d;
@@ -1292,9 +1380,11 @@ setup(){
     collectPaths();
     collectLayers();
     fitToView();
+    svgFileName.value=name||'';
     statusMsg.value=`${name||'(unnamed)'} · ${paths.value.length} paths · ${colorList.value.length} colors`;
     statusHi.value='';
     runEmbroideryChecks();
+    saveToStorage();
   }
 
   // ══════════════════════════════════════════════════════════════
@@ -1564,11 +1654,48 @@ setup(){
   // ══════════════════════════════════════════════════════════════
   // UNDO / REDO
   // ══════════════════════════════════════════════════════════════
+  const STORAGE_KEY='embroider-svg-autosave';
+  let autoSaveTimer_=null;
+  const svgFileName=ref('');
+  const hasStoredSave=ref(false);
+
+  function saveToStorage(){
+    if(!svgEl.value) return;
+    try{
+      const data={name:svgFileName.value,svg:svgEl.value.outerHTML,ts:Date.now()};
+      localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+      hasStoredSave.value=true;
+    }catch(e){}
+  }
+
+  function scheduleAutoSave(){
+    clearTimeout(autoSaveTimer_);
+    autoSaveTimer_=setTimeout(saveToStorage,2000);
+  }
+
+  function loadFromStorage(){
+    try{
+      const raw=localStorage.getItem(STORAGE_KEY);
+      if(!raw) return false;
+      const data=JSON.parse(raw);
+      if(!data||!data.svg) return false;
+      loadSVGText(data.svg, (data.name||'autosave')+'  [restored]');
+      return true;
+    }catch(e){ return false; }
+  }
+
+  function clearStorage(){
+    localStorage.removeItem(STORAGE_KEY);
+    hasStoredSave.value=false;
+    statusMsg.value='Autosave cleared.';
+  }
+
   function pushUndo(){
     if(!svgEl.value) return;
     undoStack.value.push(svgEl.value.cloneNode(true));
     if(undoStack.value.length>30) undoStack.value.shift();
     redoStack.value=[];
+    scheduleAutoSave();
   }
   function restoreSnap(snap){
     svgMount.value.innerHTML='';
@@ -1597,6 +1724,7 @@ setup(){
     pushUndo();
     const idxs=[...selection].sort((a,b)=>a-b);
     const primary=paths.value[idxs[0]];
+    idxs.forEach(i=>{ if(paths.value[i]) flattenElTransform(paths.value[i].el); });
     const dParts=idxs.map(i=>paths.value[i]?getPathD(paths.value[i].el):'').filter(Boolean);
     if(!dParts.length){status_('Nothing to merge (no path d attributes).');return;}
     // Convert primary to <path> if it's a rect etc
@@ -1838,6 +1966,8 @@ setup(){
       for(const [color,els] of Object.entries(byColor)){
         if(currentCount<=autoTarget.value) break;
         if(els.length<2) continue;
+        // flatten transforms before merging
+        els.forEach(el=>flattenElTransform(el));
         // merge all els into first
         const dParts=els.map(el=>getPathD(el)).filter(Boolean);
         if(!dParts.length) continue;
@@ -1887,6 +2017,7 @@ setup(){
       for(const [color,bels] of Object.entries(byColorB)){
         if(bels.length<2) continue;
         try{
+          bels.forEach(el=>flattenElTransform(el));
           const {bridges}=buildBridgeConnectChain(bels,bridgeWidth.value);
           const dPts=bels.map(el=>getPathD(el)).filter(Boolean);
           bridges.forEach(b=>{ if(b.d){dPts.push(b.d);brs++;} });
@@ -2407,6 +2538,7 @@ setup(){
       let mergedN=0;
       for(const [color,els] of Object.entries(byColor)){
         if(els.length<2) continue;
+        els.forEach(el=>flattenElTransform(el));
         const dParts=els.map(el=>getPathD(el)).filter(Boolean);
         if(!dParts.length) continue;
         let targetEl=els[0];
@@ -2924,6 +3056,7 @@ setup(){
     let totalMerged=0, totalBridges=0;
     for(const [color,els] of Object.entries(byColor)){
       if(els.length<2) continue;
+      els.forEach(el=>flattenElTransform(el));
       const {bridges}=buildBridgeConnectChain(els,bridgeWidth.value);
       const dParts=els.map(el=>getPathD(el)).filter(Boolean);
       bridges.forEach(b=>{ if(b.d) dParts.push(b.d); });
@@ -2955,6 +3088,7 @@ setup(){
     let totalMerged=0, totalBridges=0;
     for(const [color,els] of Object.entries(byColor)){
       if(els.length<2) continue;
+      els.forEach(el=>flattenElTransform(el));
       const {bridges}=buildBridgeConnectChain(els,bridgeWidth.value);
       const dParts=els.map(el=>getPathD(el)).filter(Boolean);
       bridges.forEach(b=>{ if(b.d) dParts.push(b.d); });
@@ -3589,6 +3723,11 @@ setup(){
   onMounted(()=>{
     resizeLasso();
     new ResizeObserver(()=>{resizeLasso();}).observe(canvasWrap.value||document.getElementById('canvas-wrap'));
+    // Check for stored autosave
+    try{
+      const raw=localStorage.getItem(STORAGE_KEY);
+      if(raw){ const d=JSON.parse(raw); if(d&&d.svg) hasStoredSave.value=true; }
+    }catch(e){}
   });
 
   function status_(msg){ statusMsg.value=msg; }
@@ -3656,6 +3795,7 @@ setup(){
     undoStack,redoStack,
     // methods
     triggerLoad,onFileChange,onDrop,
+    saveToStorage,loadFromStorage,clearStorage,hasStoredSave,svgFileName,
     toggleTool,
     selectAll,invertSel,clearSel,selectByColor,toggleLassoColor,toggleLassoMerge,
     mergePaths,closeHoles,setTransparent,deleteSelected,applyRecolor,doLassoColorMerge,

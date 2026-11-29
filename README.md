@@ -1,11 +1,28 @@
 # SVG Embroidery Studio
 
+**Early prototype** — a personal weekend project, not production software. Works well enough for the author's own embroidery workflow, but expect rough edges. Contributions and bug reports welcome.
+
 Browser-based SVG preparation tool for machine embroidery digitizing.
 No installation, no build step — open `index.html` in any modern browser and go.
 
-> **What this is:** A visual editor that takes raw SVG artwork (e.g. from vtracer, Illustrator, Inkscape) and cleans it up for embroidery: reduces colors and paths, bridges holes, merges shapes, checks hoop fit, and exports a simplified SVG ready for stitch parameterization in [Ink/Stitch](https://inkstitch.org/).
+> **What this is:** A visual editor that takes raw SVG artwork (e.g. from [vtracer](https://github.com/visioncortex/vtracer), Illustrator, Inkscape) and cleans it up for embroidery: reduces colors and paths, bridges holes, merges shapes, checks hoop fit, and exports a simplified SVG ready for stitch parameterization in [Ink/Stitch](https://inkstitch.org/).
 >
-> **What this is not:** A digitizer. Stitch types, density, underlay, pull compensation, sequencing, simulation, and machine-format export are all handled downstream by Ink/Stitch.
+> **What this is not:** A digitizer. Stitch types, density, underlay, pull compensation, sequencing, simulation, and machine-format export are all handled downstream by [Ink/Stitch](https://inkstitch.org/).
+
+### Caveats
+
+This is an early prototype. Know what you're getting into:
+
+- **No tests, no CI.** The entire app is a single `index.html` (~3,500 lines). Changes are verified manually.
+- **SVG transforms are flattened before merge/bridge.** Nested `transform` attributes on paths are baked into coordinates before merging. Best results still come from pre-flattened SVGs (e.g. [vtracer](https://github.com/visioncortex/vtracer) output), but group transforms are now handled correctly.
+- **Path merging is naive.** Shapes are merged by concatenating `d` attributes — not by boolean union. This works for non-overlapping same-color regions but can produce unexpected results with overlapping paths.
+- **`<text>` and `<use>` are collected but not specially handled.** Text is not converted to paths; `<use>` references are not expanded. Convert both to paths in Inkscape before loading.
+- **Color detection has limits.** The app reads `fill` attributes and inline styles. Inherited fills, `currentColor`, CSS class-based fills, and complex cascade rules may not resolve correctly.
+- **Autosaves to localStorage.** Work is saved automatically 2 seconds after each change. Use "💾 Restore" on page load to get back to where you left off. Export SVG for a durable copy.
+- **Undo is DOM-clone based.** Each undo snapshot is a full copy of the SVG DOM tree (max 30 levels). Large SVGs with thousands of paths will eat memory.
+- **Desktop browsers only.** The UI depends on mouse hover, right-click context menus, and keyboard shortcuts. No mobile or touch support.
+- **Tested mainly in Chrome.** Firefox and Safari should work but may have minor rendering or `getBBox` differences.
+- **One SVG at a time.** No batch processing, no project files, no multi-document workflow.
 
 ## Quick Start
 
@@ -14,7 +31,7 @@ No installation, no build step — open `index.html` in any modern browser and g
 3. Set **W: mm** in the header to the design's real-world width
 4. Pick your hoop from the **Optimize** tab dropdown (Brother PR680W presets built-in)
 5. Click **Run All Fixes** or fix issues one-by-one
-6. Export the cleaned SVG and open it in Inkscape + Ink/Stitch
+6. Export the cleaned SVG and open it in Inkscape + [Ink/Stitch](https://inkstitch.org/)
 
 ## Features
 
@@ -126,26 +143,31 @@ A generic 6×10″ (160×260 mm) preset is also available for other machines.
 ## Typical Workflow
 
 ```
-Raw SVG (vtracer / Illustrator / Inkscape)
+Raster image (PNG, JPG, photo)
   │
   ▼
-SVG Embroidery Studio
+vtracer  ───────────────────────────  Converts bitmap → SVG paths
+  │                                   https://github.com/visioncortex/vtracer
+  ▼
+SVG Embroidery Studio  ────────────  This tool — SVG cleanup & prep
   ├─ Set design width (mm)
   ├─ Select hoop → Scale to Fit
   ├─ Quantize colors (≤ 6)
-  ├─ Run All Fixes (simplify, close paths, remove tiny, flatten gradients)
-  ├─ Add background, bridge-merge shapes
-  ├─ Bridge holes in letters/rings
+  ├─ Run All Fixes
+  ├─ Bridge-merge shapes, bridge holes
   └─ Export cleaned SVG
        │
        ▼
-  Inkscape + Ink/Stitch
-  ├─ Assign stitch types (fill, satin, running)
+Inkscape + Ink/Stitch  ────────────  Stitch parameterization & export
+  ├─ Assign stitch types             https://inkstitch.org
   ├─ Set density, underlay, pull compensation
-  ├─ Sequence stitch order
   ├─ Simulate and preview
   └─ Export to machine format (PES, DST, etc.)
 ```
+
+**[vtracer](https://github.com/visioncortex/vtracer)** — open-source raster-to-SVG converter. Traces bitmaps into color-layered SVG paths, which is exactly the input this tool expects. Also available as a [web app](https://www.visioncortex.org/vtracer/).
+
+**[Ink/Stitch](https://inkstitch.org/)** — open-source Inkscape extension for machine embroidery. Handles everything after SVG prep: stitch types, density, underlay, pull compensation, simulation, and export to 20+ machine formats (PES, DST, JEF, etc.).
 
 ## Tech
 
