@@ -34,7 +34,7 @@ hr{border:none;border-top:1px solid var(--border);margin:6px 0;}
 /* ── Sidebar ── */
 #sidebar{width:290px;min-width:220px;max-width:480px;background:var(--sidebar);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;position:relative;user-select:none;}
 #sidebar-header{padding:7px 10px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px;flex-shrink:0;}
-#sidebar-header h1{font-size:12px;color:var(--accent);flex:1;letter-spacing:.04em;}
+#sidebar-header h1{font-size:12px;color:var(--accent);white-space:nowrap;letter-spacing:.04em;}
 .tab-bar{display:flex;border-bottom:1px solid var(--border);flex-shrink:0;}
 .tab{flex:1;padding:6px 2px;text-align:center;font-size:10px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;}
 .tab:hover{color:var(--text);}
@@ -145,23 +145,24 @@ label.mini{font-size:10px;color:var(--muted);}
 
 <!-- ═══ SIDEBAR ═══ -->
 <div id="sidebar" :style="{width: sidebarW+'px'}">
-  <div id="sidebar-header">
-    <h1>⛓ SVG Embroidery Studio</h1>
-    <button @click="triggerLoad">📂 Load</button>
-    <input ref="fileInput" type="file" accept=".svg" style="display:none" @change="onFileChange">
-    <select @change="loadSample($event.target.value);$event.target.value=''" style="background:#222;color:#ccc;border:1px solid #555;border-radius:4px;padding:2px 4px;font-size:12px;" title="Load a sample file">
-      <option value="">⬇ Sample…</option>
-      <option value="samples/ring.svg">Ring (Bridge Holes)</option>
-      <option value="samples/grille.svg">Grille (Layer Builder)</option>
-      <option value="samples/logo.svg">Logo (Bridge-Merge)</option>
-    </select>
-    <button v-if="hasStoredSave&&!svgLoaded" @click="loadFromStorage" title="Restore last autosaved session" style="background:#1a2a1a;border-color:#4a8;color:#9fa;">💾 Restore</button>
-    <div class="row-tight" style="margin-left:auto;gap:3px;">
-      <a href="https://github.com/parttimenerd/embroider-svg-preprocess" target="_blank" rel="noopener" title="GitHub repo" style="color:var(--muted);font-size:11px;text-decoration:none;padding:2px 4px;border:1px solid #444;border-radius:4px;">GitHub</a>
-      <label class="mini">W:</label>
-      <input type="number" v-model.number="designWidthMM" min="10" max="500" style="width:48px;" title="Design width in mm">
-      <label class="mini">mm</label>
-      <span class="mini" style="color:var(--muted);">({{designHeightMM.toFixed(0)}}mm h)</span>
+  <div id="sidebar-header" style="flex-direction:column;gap:4px;padding:6px 8px;">
+    <div style="display:flex;align-items:center;gap:5px;width:100%;">
+      <h1 style="flex:1;">⛓ SVG Embroidery Studio</h1>
+      <a href="https://github.com/parttimenerd/embroider-svg-preprocess" target="_blank" rel="noopener" title="View on GitHub" style="color:var(--muted);font-size:10px;text-decoration:none;padding:2px 5px;border:1px solid #444;border-radius:3px;white-space:nowrap;flex-shrink:0;">GitHub</a>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px;width:100%;">
+      <button @click="triggerLoad" style="flex-shrink:0;">📂 Load</button>
+      <input ref="fileInput" type="file" accept=".svg" style="display:none" @change="onFileChange">
+      <select @change="loadSample($event.target.value);$event.target.value=''" style="background:#222;color:#ccc;border:1px solid #555;border-radius:3px;padding:2px 4px;font-size:11px;flex:1;" title="Load a sample file">
+        <option value="">⬇ Sample…</option>
+        <option value="samples/ring.svg">Ring (Bridge Holes)</option>
+        <option value="samples/grille.svg">Grille (Layer Builder)</option>
+        <option value="samples/logo.svg">Logo (Bridge-Merge)</option>
+      </select>
+      <button v-if="hasStoredSave&&!svgLoaded" @click="loadFromStorage" title="Restore last autosaved session" style="background:#1a2a1a;border-color:#4a8;color:#9fa;flex-shrink:0;font-size:10px;">💾</button>
+      <label class="mini" style="flex-shrink:0;">W:</label>
+      <input type="number" v-model.number="designWidthMM" min="10" max="500" style="width:46px;flex-shrink:0;" title="Design width in mm">
+      <span class="mini" style="color:var(--muted);flex-shrink:0;white-space:nowrap;">mm</span>
     </div>
   </div>
 
@@ -570,8 +571,42 @@ label.mini{font-size:10px;color:var(--muted);}
     <!-- ══ LAYERS ══ -->
     <div v-if="activeTab==='layers'" class="tab-panel">
 
+      <!-- Layer list — shown first so it's always visible -->
+      <div class="section">
+        <div class="sec-title" style="display:flex;align-items:center;justify-content:space-between;">
+          <span>Layers <span v-if="layers.length" style="color:var(--accent);">({{layers.length}})</span></span>
+          <div style="display:flex;gap:3px;">
+            <button @click="buildLayersFromColors" :disabled="!svgLoaded" style="font-size:9px;padding:1px 5px;" title="Build layers from colors">🎨 Build</button>
+            <button @click="showNewLayerModal=true" :disabled="!svgLoaded" style="font-size:9px;padding:1px 5px;" title="New layer">+ New</button>
+            <button @click="showAllLayers" :disabled="!svgLoaded" style="font-size:9px;padding:1px 5px;" title="Show all">👁</button>
+          </div>
+        </div>
+        <div v-if="!svgLoaded" style="color:var(--muted);font-size:11px;padding:6px 0;">Load an SVG to get started.</div>
+        <div v-else-if="!layers.length" style="color:var(--muted);font-size:11px;padding:4px 0;">No layers yet — click 🎨 Build.</div>
+        <div v-for="(l,i) in layers" :key="i" class="layer-row" :class="{sel:selectedLayer===i}" @click="selectLayer(i)">
+          <span class="layer-eye" @click.stop="toggleLayer(i)" :title="l.visible?'Hide':'Show'" style="font-size:14px;">{{l.visible?'👁':'🚫'}}</span>
+          <span :style="{background:layerDomColor(i)||'#444',width:'16px',height:'16px',borderRadius:'3px',border:'1px solid #666',flexShrink:0,display:'inline-block'}" :title="layerDomColor(i)"></span>
+          <span class="layer-name" :title="l.name">{{l.name.replace(/^layer_\d+_([0-9a-f]{6})$/i,'#$1').replace(/^embr_([0-9a-f]{6})_\d+$/i,'#$1')}}</span>
+          <span class="layer-n" style="font-weight:600;min-width:22px;text-align:right;color:var(--muted);">{{layerPathCount(i)}} <span style="font-size:8px;">paths</span></span>
+          <button @click.stop="soloLayer(i)" style="width:28px;height:20px;padding:0;font-size:9px;background:#1a1a2a;border-color:#445;" title="Solo this layer (hide others)">S</button>
+          <button @click.stop="moveLayerUp(i)" :disabled="i===0" style="width:20px;height:20px;padding:0;font-size:9px;" title="Move up">↑</button>
+          <button @click.stop="moveLayerDown(i)" :disabled="i===layers.length-1" style="width:20px;height:20px;padding:0;font-size:9px;" title="Move down">↓</button>
+        </div>
+        <div v-if="layers.length" class="row-tight" style="margin-top:5px;">
+          <button @click="deleteLayer" :disabled="!svgLoaded" style="font-size:10px;">🗑 Del</button>
+          <button @click="autoGroupByColorNow" :disabled="!svgLoaded" style="font-size:10px;">🎨 By Color</button>
+          <label class="mini" style="margin-left:4px;">→</label>
+          <input type="number" v-model.number="targetLayerCount" min="1" max="20" style="width:40px;">
+          <button @click="mergeToNLayers" :disabled="!svgLoaded" style="font-size:10px;">Merge to N</button>
+        </div>
+      </div>
+
+      <hr>
+
       <!-- Layer Builder section -->
-      <div class="section" style="background:#0a1a0a;border-radius:4px;padding:8px;margin-bottom:8px;">
+      <div style="margin-bottom:8px;">
+        <div @click="showLayerTools=!showLayerTools" style="font-size:10px;color:var(--muted);cursor:pointer;padding:4px 0;user-select:none;">⬛ Layer Builder &amp; Tools {{showLayerTools?'▾':'▸'}}</div>
+      <div v-if="showLayerTools" class="section" style="background:#0a1a0a;border-radius:4px;padding:8px;margin-top:6px;margin-bottom:8px;">
         <div class="sec-title" style="color:#8f8;">⬛ Embroidery Layer Builder</div>
         <div style="font-size:10px;color:var(--muted);margin-bottom:6px;line-height:1.5;">
           Organize paths into proper embroidery layer stacks.
@@ -708,34 +743,14 @@ label.mini{font-size:10px;color:var(--muted);}
           ⚡ BG + Bridge-Merge + Layers
         </button>
       </div>
+      </div>
 
-      <div class="row" style="margin-bottom:4px;">
-        <button @click="showNewLayerModal=true" :disabled="!svgLoaded">+ New</button>
-        <button @click="deleteLayer" :disabled="!svgLoaded">🗑 Del</button>
-        <button @click="showAllLayers" :disabled="!svgLoaded">👁 All</button>
-        <button @click="autoGroupByColorNow" :disabled="!svgLoaded">🎨 Group by Color</button>
-      </div>
-      <div class="row-tight" style="margin-bottom:8px;">
-        <label class="mini">Target layers:</label>
-        <input type="number" v-model.number="targetLayerCount" min="1" max="20" style="width:44px;">
-        <button @click="mergeToNLayers" :disabled="!svgLoaded" style="flex:1;">⇒ Merge to N layers</button>
-      </div>
-      <div v-if="!layers.length" style="color:var(--muted);font-size:11px;">No layers.</div>
-      <div v-for="(l,i) in layers" :key="i" class="layer-row" @click="selectLayer(i)">
-        <span class="layer-eye" @click.stop="toggleLayer(i)" :title="l.visible?'Hide':'Show'">{{l.visible?'👁':'🚫'}}</span>
-        <span class="layer-dot" :style="{background:layerDomColor(i)||'#444',width:'14px',height:'14px',borderRadius:'3px',border:'1px solid #666',flexShrink:0}"></span>
-        <span class="layer-name" :title="l.name">{{l.name}}</span>
-        <span class="layer-n" style="font-weight:600;min-width:22px;text-align:right;">{{layerPathCount(i)}}</span>
-        <button @click.stop="soloLayer(i)" style="width:28px;height:18px;padding:0;font-size:9px;background:#1a1a2a;border-color:#445;" title="Solo this layer">S</button>
-        <button @click.stop="moveLayerUp(i)" :disabled="i===0" style="width:18px;height:18px;padding:0;font-size:9px;" title="Move up">↑</button>
-        <button @click.stop="moveLayerDown(i)" :disabled="i===layers.length-1" style="width:18px;height:18px;padding:0;font-size:9px;" title="Move down">↓</button>
-      </div>
     </div>
 
     <!-- ══ STATS ══ -->
     <div v-if="activeTab==='stats'" class="tab-panel">
       <button @click="refreshStats" :disabled="!svgLoaded" style="margin-bottom:8px;">↺ Refresh</button>
-      <div v-if="!statsData" style="color:var(--muted);">Load an SVG.</div>
+      <div v-if="!statsData" style="color:var(--muted);">{{svgLoaded?'Click Refresh to analyze layer depth.':'Load an SVG.'}}</div>
       <div v-else class="stats-block">
         <b>Paths:</b> {{statsData.paths}} &nbsp;
         <b>Colors:</b> {{statsData.colors}} &nbsp;
@@ -806,8 +821,8 @@ label.mini{font-size:10px;color:var(--muted);}
   <!-- Drop hint -->
   <div v-if="!svgLoaded" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:#444;pointer-events:none;">
     <div style="font-size:32px;margin-bottom:8px;">📄</div>
-    <div style="font-size:18px;font-weight:600;margin-bottom:5px;">Drop SVG here or click Load</div>
-    <div style="font-size:11px;color:#666;">Try posterized-2.svg · then click ⚡ BG+Merge to auto-process</div>
+    <div style="font-size:18px;font-weight:600;margin-bottom:5px;">Drop SVG here, click Load, or pick a Sample ↑</div>
+    <div style="font-size:11px;color:#666;">Supported: any SVG from Inkscape, Illustrator, or vtracer</div>
     <div style="font-size:10px;color:#555;margin-top:8px;">Space+drag=pan · scroll=zoom · right-drag=pan · L=lasso · A=all</div>
   </div>
 
@@ -943,16 +958,50 @@ function applyMatrix(m, x, y){
 }
 
 // Rewrite a path d string with a transform matrix applied to all coordinates
-// Uses regex-based approach for simple M/L/C/Z commands; falls back to sampling for complex paths
+// Properly parses path commands to avoid transforming arc flags (0/1) as coordinates
 function applyMatrixToD(d, m){
   if(!d) return d;
   // Check if matrix is identity (a=1,b=0,c=0,d=1,e=0,f=0)
   if(Math.abs(m.a-1)<0.0001&&Math.abs(m.b)<0.0001&&Math.abs(m.c)<0.0001&&Math.abs(m.d-1)<0.0001&&Math.abs(m.e)<0.0001&&Math.abs(m.f)<0.0001) return d;
-  // Replace all coordinate pairs
-  return d.replace(/(-?[0-9.]+(?:e[+-]?\d+)?)\s*,?\s*(-?[0-9.]+(?:e[+-]?\d+)?)/gi, (_, sx, sy) => {
-    const p = applyMatrix(m, parseFloat(sx), parseFloat(sy));
-    return `${p.x.toFixed(3)},${p.y.toFixed(3)}`;
-  });
+  // Parse path commands and transform only coordinate pairs (not arc flags)
+  const NUM = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g;
+  const out = [];
+  const tokens = d.match(/[MmLlHhVvCcSsQqTtAaZz]|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g) || [];
+  let i = 0;
+  function nextNum(){ return parseFloat(tokens[i++]||0); }
+  function transformXY(px,py){ const p=applyMatrix(m,px,py); return `${p.x.toFixed(3)},${p.y.toFixed(3)}`; }
+  function transformX(px){ const p=applyMatrix(m,px,0); return p.x.toFixed(3); }
+  function transformY(py){ const p=applyMatrix(m,0,py); return p.y.toFixed(3); }
+  while(i<tokens.length){
+    const cmd=tokens[i++];
+    if(!/[MmLlHhVvCcSsQqTtAaZz]/.test(cmd)){ i--; continue; }
+    if(cmd==='Z'||cmd==='z'){ out.push(cmd); continue; }
+    // Determine how many numbers each repetition consumes
+    const counts={M:2,m:2,L:2,l:2,H:1,h:1,V:1,v:1,C:6,c:6,S:4,s:4,Q:4,q:4,T:2,t:2,A:7,a:7};
+    const n=counts[cmd]||0;
+    out.push(cmd);
+    while(i<tokens.length && !/[MmLlHhVvCcSsQqTtAaZz]/.test(tokens[i])){
+      if(cmd==='A'||cmd==='a'){
+        // A rx ry x-rotation large-arc-flag sweep-flag x y
+        const rx=nextNum(),ry=nextNum(),xrot=nextNum(),laf=nextNum(),sf=nextNum(),x=nextNum(),y=nextNum();
+        const p=applyMatrix(m,x,y);
+        // Scale radii by matrix scale factor (approximate)
+        const sx=Math.sqrt(m.a*m.a+m.b*m.b);
+        const sy=Math.sqrt(m.c*m.c+m.d*m.d);
+        out.push(`${(rx*sx).toFixed(3)} ${(ry*sy).toFixed(3)} ${xrot} ${laf} ${sf} ${p.x.toFixed(3)},${p.y.toFixed(3)}`);
+      } else if(cmd==='H'||cmd==='h'){
+        out.push(transformX(nextNum()));
+      } else if(cmd==='V'||cmd==='v'){
+        out.push(transformY(nextNum()));
+      } else {
+        // For M,L,C,S,Q,T: transform pairs
+        const nums=[]; for(let j=0;j<n;j++) nums.push(nextNum());
+        const pts=[]; for(let j=0;j<n;j+=2) pts.push(transformXY(nums[j],nums[j+1]));
+        out.push(pts.join(' '));
+      }
+    }
+  }
+  return out.join(' ');
 }
 
 // Get the transform matrix of an element relative to its SVG root
@@ -1197,6 +1246,7 @@ setup(){
   const newLayerName=ref('New Layer');
   const showToLayerModal=ref(false);
   const toLayerIdx=ref(0);
+  const showLayerTools=ref(false);
 
   // ── Context menu ──
   const ctxItems=ref([]);
@@ -2327,6 +2377,7 @@ setup(){
   }
 
   watch([()=>paths.value.length,()=>colorList.value.length],runEmbroideryChecks);
+  watch(activeTab,(tab)=>{ if(tab==='stats'&&svgLoaded.value) refreshStats(); });
 
   // Live preview: highlight paths that would be merged by colorsCombineDist
   let previewMergeTimer=null;
@@ -2700,8 +2751,8 @@ setup(){
     const colorSet=new Set(paths.value.filter(p=>p.fill!=='none').map(p=>p.fill));
     const colorsSorted=[...colorSet].sort((a,b)=>colorLuminance(a)-colorLuminance(b));
 
-    // Move all paths to root temporarily
-    paths.value.forEach(p=>svgEl.value.appendChild(p.el));
+    // Move all paths to root temporarily (flatten any ancestor transforms first)
+    paths.value.forEach((p,i)=>{ p.el=flattenElTransform(p.el); paths.value[i].el=p.el; svgEl.value.appendChild(p.el); });
     svgEl.value.querySelectorAll('g:empty').forEach(g=>{if(g.id!=='__bg')g.remove();});
     colorsSorted.forEach((col,i)=>{
       const g=document.createElementNS(NS,'g');
@@ -2733,8 +2784,8 @@ setup(){
     }
     pushUndo();
 
-    // Move all paths to root
-    paths.value.forEach(p=>svgEl.value.appendChild(p.el));
+    // Move all paths to root (flatten ancestor transforms first)
+    paths.value.forEach((p,i)=>{ p.el=flattenElTransform(p.el); paths.value[i].el=p.el; svgEl.value.appendChild(p.el); });
     svgEl.value.querySelectorAll('g:empty').forEach(g=>{ if(g.id!=='__bg') g.remove(); });
 
     // Create base layer
@@ -3410,7 +3461,7 @@ setup(){
       realIdx,el:p.el,
       fill:normHex(p.fill||p.el.getAttribute('fill')||'#000000'),
       bb:getElBBox(p.el)
-    })).filter(x=>x.el.tagName==='path');
+    })).filter(x=>/^(path|rect|circle|ellipse|polygon|polyline)$/i.test(x.el.tagName));
 
     if(!info.length){ grilleGroups.value=[]; return; }
 
@@ -3425,11 +3476,10 @@ setup(){
       if(usedAsBg.has(bg.realIdx)||usedAsSlot.has(bg.realIdx)) continue;
       if(bg.bb.area<500) continue; // too small to be a background
 
-      // Find same-color paths that are inside this bg and significantly smaller
+      // Find paths that are inside this bg and significantly smaller (same OR different color)
       const slots=info.filter(s=>{
         if(s.realIdx===bg.realIdx) return false;
         if(usedAsSlot.has(s.realIdx)) return false;
-        if(s.fill!==bg.fill) return false; // must be same color (key for Lüftungsgitter)
         if(s.bb.area>bg.bb.area*0.4) return false; // must be much smaller
         if(!bboxInsideBBox(s.bb,bg.bb,0.5)) return false; // must be inside
         return true;
@@ -3804,7 +3854,7 @@ setup(){
     grilleSelInfo,grilleGroups,grilleGroupSel,grilleManualBgColor,grilleManualFgColor,
     makeGrilleLayer,detectGrilleGroups,selectGrilleGroup,autoGrilleAll,
     // modals
-    showRecolorModal,recolorVal,showNewLayerModal,newLayerName,showToLayerModal,toLayerIdx,
+    showRecolorModal,recolorVal,showNewLayerModal,newLayerName,showToLayerModal,toLayerIdx,showLayerTools,
     ctxItems,
     // stats
     statsData,embroideryChecks,
