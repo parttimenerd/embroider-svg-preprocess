@@ -232,6 +232,18 @@ label.mini{font-size:10px;color:var(--muted);}
         </div>
       </div>
 
+      <!-- Selection color breakdown — shows when 2+ paths selected -->
+      <div v-if="selection.size>1 && selectionColors.length>1" class="section" style="background:#0d0d1a;border-radius:4px;padding:6px;">
+        <div class="sec-title" style="color:#8cf;margin-bottom:4px;">🎨 Selection Colors</div>
+        <div v-for="c in selectionColors" :key="c.color" style="display:flex;align-items:center;gap:5px;margin-bottom:3px;">
+          <div :style="{background:c.color,width:'14px',height:'14px',border:'1px solid #555',borderRadius:'2px',flexShrink:0}"></div>
+          <span style="font-size:10px;flex:1;">{{c.color}}</span>
+          <span style="font-size:10px;color:var(--muted);">{{c.count}} paths</span>
+          <button @click="keepOnlyColor(c.color)" style="font-size:9px;padding:1px 5px;" title="Deselect all other colors">Only</button>
+          <button @click="deselectColor(c.color)" style="font-size:9px;padding:1px 5px;" title="Remove this color from selection">✕</button>
+        </div>
+      </div>
+
       <div class="section">
         <div class="sec-title">Actions on Selection</div>
         <button class="block btn-ok" @click="mergePaths" :disabled="selection.size<2">⊕ Merge Paths (M)</button>
@@ -277,7 +289,7 @@ label.mini{font-size:10px;color:var(--muted);}
         <div class="sec-title">✂ Simplify Paths (Node Reduction)</div>
         <label class="mini" style="display:flex;justify-content:space-between;margin-bottom:3px;"><span>Tolerance:</span><b>{{simplifyEpsilon}}px</b></label>
         <input type="range" v-model.number="simplifyEpsilon" min="0.5" max="5" step="0.1" style="width:100%;margin-bottom:4px;">
-        <button class="block btn-ok" @click="simplifySelected" :disabled="!selection.size">✂ Simplify {{selection.size}} selected</button>
+        <button class="block btn-ok" @click="simplifySelected" :disabled="!selection.size" title="Reduce path node count using Ramer-Douglas-Peucker algorithm — select paths first">✂ Simplify {{selection.size}} selected</button>
       </div>
 
       <div class="section">
@@ -287,7 +299,7 @@ label.mini{font-size:10px;color:var(--muted);}
           <button @click="mirrorSelection('h')" :disabled="!selection.size">↔ Mirror H</button>
           <button @click="mirrorSelection('v')" :disabled="!selection.size">↕ Mirror V</button>
         </div>
-        <button class="block btn-ok" @click="bridgeAndMergeSelected" :disabled="selection.size<2" style="margin-top:4px;">🔗 Bridge & Merge (B)</button>
+        <button class="block btn-ok" @click="bridgeAndMergeSelected" :disabled="selection.size<2" style="margin-top:4px;" title="Connect separate same-color shapes with thin filled bridges — eliminates jump stitches. Select 2+ paths first.">🔗 Bridge & Merge (B)</button>
       </div>
 
       <div class="section">
@@ -470,6 +482,9 @@ label.mini{font-size:10px;color:var(--muted);}
           <button @click="scaleToHoop" title="Scale design to fit selected hoop"
             style="padding:2px 6px;font-size:10px;white-space:nowrap;" class="btn-ok">Scale to Fit</button>
         </div>
+        <label class="mini" style="display:flex;align-items:center;gap:5px;margin-bottom:4px;cursor:pointer;">
+          <input type="checkbox" v-model="showHoopOverlay"> Show hoop boundary on canvas
+        </label>
       </div>
 
       <div v-if="!svgLoaded" style="color:var(--muted);font-size:11px;text-align:center;padding:20px;">Load an SVG to see optimizer results.</div>
@@ -556,6 +571,16 @@ label.mini{font-size:10px;color:var(--muted);}
           <input type="range" v-model.number="quantDist" min="0" max="100" style="flex:2;">
         </div>
         <button class="block btn-ok" @click="quantize" :disabled="!quantPal.length||!svgLoaded">⚡ Quantize!</button>
+        <hr style="margin:7px 0 5px;">
+        <div class="sec-title" style="font-size:11px;margin-bottom:4px;">Reduce to N colors</div>
+        <div class="row-tight" style="margin-bottom:4px;">
+          <label class="mini">Target:</label>
+          <input type="number" v-model.number="targetLayerCount" min="1" max="12" style="width:40px;">
+          <label class="mini">colors</label>
+          <button @click="mergeToOptimalPalette" :disabled="!svgLoaded" style="flex:1;" title="Merge to N dominant colors by area — keeps largest-area colors">By Area</button>
+          <button @click="autoClusterColors" :disabled="!svgLoaded" style="flex:1;" title="K-means clustering: finds N perceptually-spread colors">K-means</button>
+        </div>
+        <div style="font-size:9px;color:var(--muted);">By area: keeps dominant colors. K-means: optimally-spread palette.</div>
       </div>
 
       <div class="section">
@@ -585,8 +610,9 @@ label.mini{font-size:10px;color:var(--muted);}
         <div v-else-if="!layers.length" style="color:var(--muted);font-size:11px;padding:4px 0;">No layers yet — click 🎨 Build.</div>
         <div v-for="(l,i) in layers" :key="i" class="layer-row" :class="{sel:selectedLayer===i}" @click="selectLayer(i)">
           <span class="layer-eye" @click.stop="toggleLayer(i)" :title="l.visible?'Hide':'Show'" style="font-size:14px;">{{l.visible?'👁':'🚫'}}</span>
-          <span :style="{background:layerDomColor(i)||'#444',width:'16px',height:'16px',borderRadius:'3px',border:'1px solid #666',flexShrink:0,display:'inline-block'}" :title="layerDomColor(i)"></span>
-          <span class="layer-name" :title="l.name">{{l.name.replace(/^layer_\d+_([0-9a-f]{6})$/i,'#$1').replace(/^embr_([0-9a-f]{6})_\d+$/i,'#$1')}}</span>
+          <input type="color" :value="layerDomColor(i)||'#000000'" @change.stop="setLayerColor(i,$event.target.value)" @click.stop style="width:20px;height:20px;border:none;padding:0;cursor:pointer;border-radius:3px;flex-shrink:0;" :title="'Layer color: '+(layerDomColor(i)||'unknown')+' — click to change'">
+          <span v-if="!l.editing" class="layer-name" :title="l.name+' — dblclick to rename'" @dblclick.stop="startEditLayerName(i)" style="cursor:text;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{l.displayName||l.name.replace(/^layer_\d+_([0-9a-f]{6})$/i,'#$1').replace(/^embr_([0-9a-f]{6})_\d+$/i,'#$1')}}</span>
+          <input v-else type="text" :value="l.displayName||l.name" @blur.stop="finishEditLayerName(i,$event.target.value)" @keydown.enter.stop="finishEditLayerName(i,$event.target.value)" @keydown.escape.stop="l.editing=false" @click.stop style="flex:1;background:#333;color:#eee;border:1px solid #555;padding:1px 4px;font-size:11px;min-width:0;">
           <span class="layer-n" style="font-weight:600;min-width:22px;text-align:right;color:var(--muted);">{{layerPathCount(i)}} <span style="font-size:8px;">paths</span></span>
           <button @click.stop="soloLayer(i)" style="width:28px;height:20px;padding:0;font-size:9px;background:#1a1a2a;border-color:#445;" title="Solo this layer (hide others)">S</button>
           <button @click.stop="moveLayerUp(i)" :disabled="i===0" style="width:20px;height:20px;padding:0;font-size:9px;" title="Move up">↑</button>
@@ -642,7 +668,7 @@ label.mini{font-size:10px;color:var(--muted);}
             🔍 Select all {{totalHoleCount}} paths with holes
           </button>
         </div>
-        <button class="block btn-ok" @click="bridgeSelectedHoles" :disabled="!bridgeHoleCount" style="background:#1a3a5a;border-color:#4af;">
+        <button class="block btn-ok" @click="bridgeSelectedHoles" :disabled="!bridgeHoleCount" style="background:#1a3a5a;border-color:#4af;" title="Connect holes in paths (letters, rings) with thin slits so the fill is one continuous path — no backing layer needed">
           🌉 Bridge Holes in {{bridgeHoleCount}} path(s)
         </button>
 
@@ -677,7 +703,8 @@ label.mini{font-size:10px;color:var(--muted);}
           </div>
         </details>
         <button class="block btn-ok" @click="makeGrilleLayer" :disabled="!grilleSelInfo.ok"
-          style="background:#2a1a00;border-color:#fc8;margin-bottom:4px;">
+          style="background:#2a1a00;border-color:#fc8;margin-bottom:4px;"
+          title="Build a 2-layer grille from your selection: solid base path + bridged perforated slot layer. Lasso the grille slots + background first.">
           🪟 Make Grille Layer ({{grilleSelInfo.slots}} slots → 2 paths)
         </button>
         <hr style="margin:4px 0 4px;border-color:#333;">
@@ -794,6 +821,11 @@ label.mini{font-size:10px;color:var(--muted);}
 
   <div id="svg-mount" ref="svgMount" :style="mountTransform"></div>
 
+  <!-- Hoop overlay — same transform as svg-mount so it tracks pan/zoom -->
+  <div v-if="showHoopOverlay && svgLoaded && svgW" :style="mountTransform" style="position:absolute;top:0;left:0;pointer-events:none;">
+    <div :style="hoopOverlayStyle"></div>
+  </div>
+
   <canvas id="lasso-cv" ref="lassoCv" :style="{pointerEvents: tool==='lasso'?'auto':'none'}"></canvas>
 
   <!-- BG buttons -->
@@ -824,6 +856,11 @@ label.mini{font-size:10px;color:var(--muted);}
     <div style="font-size:18px;font-weight:600;margin-bottom:5px;">Drop SVG here, click Load, or pick a Sample ↑</div>
     <div style="font-size:11px;color:#666;">Supported: any SVG from Inkscape, Illustrator, or vtracer</div>
     <div style="font-size:10px;color:#555;margin-top:8px;">Space+drag=pan · scroll=zoom · right-drag=pan · L=lasso · A=all</div>
+  </div>
+
+  <!-- Path/color count badge -->
+  <div v-if="svgLoaded" style="position:absolute;top:8px;right:48px;background:rgba(0,0,0,0.55);color:#aaa;font-size:10px;padding:2px 7px;border-radius:3px;pointer-events:none;z-index:5;">
+    {{paths.length}} paths · {{colorList.length}} colors
   </div>
 
   <!-- Status bar -->
@@ -1283,6 +1320,23 @@ setup(){
     const dw=designWidthMM.value,dh=designHeightMM.value;
     // Check both orientations (hoop can be rotated)
     return (dw<=h.w && dh<=h.h)||(dw<=h.h && dh<=h.w);
+  });
+  const showHoopOverlay=ref(true);
+  const hoopOverlayStyle=computed(()=>{
+    if(!selectedHoop.value||!svgW.value||!svgH.value) return {};
+    const h=selectedHoop.value;
+    // Hoop in SVG px units (centered in the SVG viewbox)
+    const hoopWpx=h.w/pxToMM.value, hoopHpx=h.h/pxToMM.value;
+    const x=(svgW.value-hoopWpx)/2, y=(svgH.value-hoopHpx)/2;
+    const fits=fitsInHoop.value;
+    return {
+      position:'absolute',
+      left:x+'px', top:y+'px',
+      width:hoopWpx+'px', height:hoopHpx+'px',
+      border:`2px dashed ${fits?'rgba(255,220,0,0.7)':'rgba(255,80,80,0.8)'}`,
+      boxSizing:'border-box',
+      pointerEvents:'none',
+    };
   });
   function scaleToHoop(){
     const h=selectedHoop.value;
@@ -1975,6 +2029,7 @@ setup(){
 
     log(`Start: ${paths.value.length} paths, ${colorList.value.length} colors`);
     log(`Target: ≤${autoTarget.value} paths, max merge dist: ${autoMaxDist.value}`);
+    const _beforePaths=paths.value.length, _beforeColors=colorList.value.length;
 
     // Step 1: delete tiny paths
     if(autoDeleteTiny.value && autoMinArea.value>0){
@@ -2126,6 +2181,7 @@ setup(){
     autoRunning.value=false;
     autoProgress.value=100;
     log(`Done: ${paths.value.length} paths, ${colorList.value.length} colors`);
+    log(`━━ Summary: ${_beforePaths} paths, ${_beforeColors} colors → ${paths.value.length} paths, ${colorList.value.length} colors ━━`);
     statusMsg.value=`Auto: ${paths.value.length} paths · ${colorList.value.length} colors`;
     statusHi.value=paths.value.length<=autoTarget.value?'✓ target reached':'⚠ still over target';
     runEmbroideryChecks();
@@ -2691,6 +2747,7 @@ setup(){
     pushUndo();
     const counts={};
     paths.value.forEach(p=>{ if(p.fill!=='none') counts[p.fill]=(counts[p.fill]||0)+1; });
+    const colorsBefore=Object.keys(counts).length;
     const colors=Object.keys(counts);
     const maxD=colorsCombineDist.value*2.21;
     const parent={};
@@ -2706,7 +2763,9 @@ setup(){
       if(rep!==p.fill){ setElFill(p.el,rep); p.fill=rep; n++; }
     });
     collectPaths();
-    statusMsg.value=`Combined similar colors: ${n} paths recolored → ${colorList.value.length} colors.`;
+    const colorsAfter=colorList.value.length;
+    const merged=colorsBefore-colorsAfter;
+    statusMsg.value=`Combined similar: ${colorsBefore} → ${colorsAfter} colors${merged>0?` (${merged} merged, ${n} paths recolored)`:'(none merged — try higher threshold)'}.`;
   }
 
   function combineIntoThis(hex){
@@ -2745,6 +2804,157 @@ setup(){
     return 0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2];
   }
 
+  function approxColorName(hex){
+    const r=parseInt(hex.slice(1,3),16)||0, g=parseInt(hex.slice(3,5),16)||0, b=parseInt(hex.slice(5,7),16)||0;
+    const brightness=(r*299+g*587+b*114)/1000;
+    if(brightness<40) return 'Black';
+    if(brightness>220) return 'White';
+    if(r>180&&g<100&&b<100) return 'Red';
+    if(r>180&&g>80&&b<80) return 'Orange';
+    if(r>180&&g>160&&b<80) return 'Yellow';
+    if(r<80&&g>120&&b<80) return 'Green';
+    if(r<80&&g<120&&b>150) return 'Blue';
+    if(r>100&&b>150&&g<100) return 'Purple';
+    const isGray=Math.abs(r-g)<30&&Math.abs(g-b)<30;
+    if(isGray&&brightness<100) return 'Dark Gray';
+    if(isGray&&brightness<160) return 'Mid Gray';
+    if(isGray) return 'Light Gray';
+    return hex;
+  }
+
+  function setLayerColor(idx, color){
+    if(!layers.value[idx]) return;
+    pushUndo();
+    layers.value[idx].color=color;
+    const c=normHex(color);
+    paths.value.forEach(p=>{
+      if(p.layerIdx===idx){ setElFill(p.el,c); p.fill=c; }
+    });
+    collectPaths(); updateHighlights();
+    statusMsg.value=`Layer ${idx+1} color → ${c}`;
+  }
+
+  function startEditLayerName(idx){
+    if(layers.value[idx]) layers.value[idx].editing=true;
+  }
+  function finishEditLayerName(idx, name){
+    if(layers.value[idx]){
+      const n=name.trim();
+      if(n) layers.value[idx].displayName=n;
+      layers.value[idx].editing=false;
+    }
+  }
+
+  // ── Selection color helpers ──
+  const selectionColors=computed(()=>{
+    void domVersion.value;
+    const counts={};
+    [...selection].forEach(i=>{
+      const p=paths.value[i]; if(!p) return;
+      const c=p.fill||'#000000';
+      counts[c]=(counts[c]||0)+1;
+    });
+    return Object.entries(counts).map(([color,count])=>({color,count})).sort((a,b)=>b.count-a.count);
+  });
+
+  function keepOnlyColor(color){
+    const toRemove=[...selection].filter(i=>paths.value[i]?.fill!==color);
+    toRemove.forEach(i=>selection.delete(i));
+    updateHighlights();
+    statusMsg.value=`Kept only ${color} in selection (${selection.size} paths).`;
+  }
+
+  function deselectColor(color){
+    [...selection].filter(i=>paths.value[i]?.fill===color).forEach(i=>selection.delete(i));
+    updateHighlights();
+    statusMsg.value=`Deselected ${color} paths.`;
+  }
+
+  // ── Merge to N optimal colors (by area, nearest-color remap) ──
+  function mergeToOptimalPalette(){
+    if(!paths.value.length) return;
+    pushUndo();
+    const n=targetLayerCount.value;
+    const areaByColor={};
+    paths.value.forEach(p=>{
+      if(p.fill==='none') return;
+      try{ const bb=p.el.getBBox(); areaByColor[p.fill]=(areaByColor[p.fill]||0)+bb.width*bb.height; }catch(e){}
+    });
+    const colors=Object.keys(areaByColor);
+    if(colors.length<=n){ statusMsg.value=`Already ≤${n} colors.`; return; }
+    const topN=Object.entries(areaByColor).sort((a,b)=>b[1]-a[1]).slice(0,n).map(([c])=>c);
+    let merged=0;
+    paths.value.forEach(p=>{
+      if(p.fill==='none'||topN.includes(p.fill)) return;
+      let best=topN[0],bestD=Infinity;
+      for(const c of topN){ const d=colorDist(p.fill,c); if(d<bestD){bestD=d;best=c;} }
+      setElFill(p.el,best); p.fill=best; merged++;
+    });
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=`Reduced to ${topN.length} colors (${merged} paths remapped).`;
+  }
+
+  // ── K-means color clustering ──
+  function kMeansColors(hexColors, k, iterations=10){
+    // Convert hex array to RGB
+    const pts=hexColors.map(h=>{
+      const r=parseInt(h.slice(1,3),16), g=parseInt(h.slice(3,5),16), b=parseInt(h.slice(5,7),16);
+      return [r,g,b,h];
+    });
+    if(pts.length<=k) return pts.map(p=>p[3]);
+    // Init centroids by picking k spread-out colors
+    let centroids=[pts[0]];
+    while(centroids.length<k){
+      let best=null,bestD=0;
+      for(const p of pts){
+        const d=Math.min(...centroids.map(c=>Math.sqrt((p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2)));
+        if(d>bestD){ bestD=d; best=p; }
+      }
+      centroids.push(best);
+    }
+    for(let iter=0;iter<iterations;iter++){
+      const clusters=centroids.map(()=>[]);
+      pts.forEach(p=>{
+        let best=0,bestD=Infinity;
+        centroids.forEach((c,ci)=>{ const d=Math.sqrt((p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2); if(d<bestD){bestD=d;best=ci;} });
+        clusters[best].push(p);
+      });
+      centroids=clusters.map((cl,ci)=>{
+        if(!cl.length) return centroids[ci];
+        const r=cl.reduce((s,p)=>s+p[0],0)/cl.length;
+        const g=cl.reduce((s,p)=>s+p[1],0)/cl.length;
+        const b=cl.reduce((s,p)=>s+p[2],0)/cl.length;
+        // Return nearest actual color to centroid
+        let nearest=cl[0];
+        let nearD=Infinity;
+        for(const p of cl){ const d=Math.sqrt((p[0]-r)**2+(p[1]-g)**2+(p[2]-b)**2); if(d<nearD){nearD=d;nearest=p;} }
+        return nearest;
+      });
+    }
+    return [...new Set(centroids.map(c=>c[3]))];
+  }
+
+  function autoClusterColors(){
+    if(!paths.value.length) return;
+    pushUndo();
+    const n=targetLayerCount.value;
+    const counts={};
+    paths.value.forEach(p=>{ if(p.fill!=='none') counts[p.fill]=(counts[p.fill]||0)+1; });
+    const colors=Object.keys(counts);
+    if(colors.length<=n){ statusMsg.value=`Already ≤${n} colors.`; return; }
+    const palette=kMeansColors(colors,n);
+    let remapped=0;
+    paths.value.forEach(p=>{
+      if(p.fill==='none'||palette.includes(p.fill)) return;
+      let best=palette[0],bestD=Infinity;
+      for(const c of palette){ const d=colorDist(p.fill,c); if(d<bestD){bestD=d;best=c;} }
+      setElFill(p.el,best); p.fill=best; remapped++;
+    });
+    collectPaths(); collectLayers(); updateHighlights();
+    statusMsg.value=`K-means clustering → ${palette.length} colors (${remapped} paths remapped).`;
+  }
+
+
   function buildLayersFromColors(){
     if(!svgEl.value||!paths.value.length) return;
     pushUndo();
@@ -2758,7 +2968,8 @@ setup(){
     colorsSorted.forEach((col,i)=>{
       const g=document.createElementNS(NS,'g');
       const sc=col.replace('#','');
-      const lname=`layer_${i+1}_${sc}`;
+      const colorName=approxColorName(col);
+      const lname=`${colorName} (${col})`;
       g.setAttributeNS(INK,'inkscape:label',lname);
       g.setAttributeNS(INK,'inkscape:groupmode','layer');
       g.setAttribute('id','embr_'+sc+'_'+Date.now());
@@ -2770,7 +2981,8 @@ setup(){
     });
 
     selection.clear(); collectLayers(); collectPaths(); updateHighlights();
-    statusMsg.value=`Built ${colorsSorted.length} embroidery layers (darkest→lightest).`;
+    const totalPaths=paths.value.length;
+    statusMsg.value=`Built ${colorsSorted.length} layers (${totalPaths} paths, darkest→lightest).`;
   }
 
   function make2LayerBGDetail(){
@@ -3844,7 +4056,7 @@ setup(){
     // gradient flattener
     gradientPaths,flattenGradients,
     // hoop checker
-    HOOP_PRESETS,selectedHoopIdx,selectedHoop,fitsInHoop,hoopGroups,scaleToHoop,
+    HOOP_PRESETS,selectedHoopIdx,selectedHoop,fitsInHoop,hoopGroups,scaleToHoop,showHoopOverlay,hoopOverlayStyle,
     // centering & mirror
     centerDesign,mirrorSelection,
     // background helper
@@ -3877,6 +4089,9 @@ setup(){
     buildLayersFromColors,make2LayerBGDetail,moveLayerUp,moveLayerDown,
     layerPathCount,layerDomColor,toggleLayer,showAllLayers,soloLayer,
     createLayer,deleteLayer,moveToLayer,autoGroupByColorNow,selectLayer,
+    setLayerColor,startEditLayerName,finishEditLayerName,
+    selectionColors,keepOnlyColor,deselectColor,
+    mergeToOptimalPalette,autoClusterColors,
     targetLayerCount,mergeToNLayers,
     refreshStats,
     exportSVG,
