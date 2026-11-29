@@ -13,7 +13,7 @@ No installation, no build step — open `index.html` in any modern browser and g
 
 This is an early prototype. Know what you're getting into:
 
-- **No tests, no CI.** The entire app is a single `index.html` (~3,500 lines). Changes are verified manually.
+- **CI deploys to GitHub Pages** on every push to `main` via `.github/workflows/deploy.yml`. The entire app is a single `index.html` (~3,700 lines). Logic changes are verified manually — there are no automated tests.
 - **SVG transforms are flattened before merge/bridge.** Nested `transform` attributes on paths are baked into coordinates before merging. Best results still come from pre-flattened SVGs (e.g. [vtracer](https://github.com/visioncortex/vtracer) output), but group transforms are now handled correctly.
 - **Path merging is naive.** Shapes are merged by concatenating `d` attributes — not by boolean union. This works for non-overlapping same-color regions but can produce unexpected results with overlapping paths.
 - **`<text>` and `<use>` are collected but not specially handled.** Text is not converted to paths; `<use>` references are not expanded. Convert both to paths in Inkscape before loading.
@@ -171,7 +171,7 @@ Inkscape + Ink/Stitch  ────────────  Stitch parameteriza
 
 ## Tech
 
-- **Single HTML file** — `index.html` (~3,500 lines), zero build step
+- **Single HTML file** — `index.html` (~3,700 lines), zero build step
 - **Vue 3** via CDN — Composition API `setup()`
 - **Vanilla DOM** SVG manipulation — paths are edited directly in the live DOM
 - **No server** — runs entirely client-side; GitHub Pages deployment via `.github/workflows/deploy.yml`
