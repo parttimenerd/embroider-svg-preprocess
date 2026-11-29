@@ -159,7 +159,7 @@ label.mini{font-size:10px;color:var(--muted);}
         <option value="samples/grille.svg">Grille (Layer Builder)</option>
         <option value="samples/logo.svg">Logo (Bridge-Merge)</option>
       </select>
-      <button v-if="hasStoredSave&&!svgLoaded" @click="loadFromStorage" title="Restore last autosaved session" style="background:#1a2a1a;border-color:#4a8;color:#9fa;flex-shrink:0;font-size:10px;">💾</button>
+      <button v-if="hasStoredSave&&!svgLoaded" @click="loadFromStorage" title="Restore last autosaved session" style="background:#1a2a1a;border-color:#4a8;color:#9fa;flex-shrink:0;font-size:10px;">💾 Restore last session</button>
       <label class="mini" style="flex-shrink:0;">W:</label>
       <input type="number" v-model.number="designWidthMM" min="10" max="500" style="width:46px;flex-shrink:0;" title="Design width in mm">
       <span class="mini" style="color:var(--muted);flex-shrink:0;white-space:nowrap;">mm</span>
@@ -1246,7 +1246,7 @@ setup(){
   const newLayerName=ref('New Layer');
   const showToLayerModal=ref(false);
   const toLayerIdx=ref(0);
-  const showLayerTools=ref(false);
+  const showLayerTools=ref(true);
 
   // ── Context menu ──
   const ctxItems=ref([]);
