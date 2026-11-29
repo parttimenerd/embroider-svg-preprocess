@@ -108,6 +108,7 @@ The Optimize tab runs all checks on your SVG and shows pass/fail with one-click 
 | `B` | Bridge & Merge selected |
 | `R` | Recolor selected |
 | `F` | Fit to view |
+| `E` | Export SVG |
 | `Del` / `Backspace` | Delete selected |
 | `[` / `]` | Move selection back / forward in z-order |
 | `Cmd+Z` / `Ctrl+Z` | Undo |

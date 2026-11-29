@@ -248,7 +248,7 @@ label.mini{font-size:10px;color:var(--muted);}
       <div class="section">
         <div class="sec-title">Actions on Selection</div>
         <button class="block btn-ok" @click="mergePaths" :disabled="selection.size<2">⊕ Merge Paths (M)</button>
-        <button class="block btn-ok" @click="closeHoles" :disabled="!selection.size">⬛ Close Holes → solid fill</button>
+        <button class="block btn-ok" @click="closeHoles" :disabled="!selection.size" title="Remove inner subpaths (holes) from selected paths — makes them solid. Use Bridge Holes instead to preserve cutout geometry for embroidery.">⬛ Remove Holes (solid fill)</button>
         <button class="block" @click="showRecolorModal=true" :disabled="!selection.size">🖌 Recolor… (R)</button>
         <button class="block btn-blue" @click="showToLayerModal=true" :disabled="!selection.size||!layers.length">📦 Move to Layer…</button>
         <button class="block" @click="setTransparent" :disabled="!selection.size">◻ Set fill=none</button>
@@ -426,7 +426,7 @@ label.mini{font-size:10px;color:var(--muted);}
         <div v-if="autoRunning" class="auto-progress"><div class="auto-progress-bar" :style="{width:autoProgress+'%'}"></div></div>
 
         <div v-if="autoLog.length" style="margin-top:8px;background:#111;border-radius:3px;padding:5px;max-height:160px;overflow-y:auto;font-size:10px;line-height:1.6;color:#aaa;">
-          <div v-for="(l,i) in autoLog" :key="i">{{l}}</div>
+          <div v-for="(l,i) in autoLog" :key="i" :style="{color:l.startsWith('💡')?'#8f8':undefined}">{{l}}</div>
         </div>
       </div>
 
@@ -677,6 +677,7 @@ label.mini{font-size:10px;color:var(--muted);}
         <div class="sec-title" style="color:#8cf;margin-bottom:3px;">🌉 Bridge Holes</div>
         <div style="font-size:10px;color:var(--muted);margin-bottom:6px;line-height:1.5;">
           Converts paths with holes (letters, rings, complex shapes) into single continuous fills by adding thin connecting slits. No separate backing layer needed.
+          <span style="color:#888;">Note: the SVG visual hole remains — the path is now continuous for Ink/Stitch fill.</span>
         </div>
         <label class="mini" style="display:flex;justify-content:space-between;margin-bottom:4px;">
           <span>Slit width (px):</span><b>{{bridgeWidth}}</b>
@@ -853,7 +854,10 @@ label.mini{font-size:10px;color:var(--muted);}
 
   <!-- Stitch preview overlay — same transform as svg-mount -->
   <div v-if="stitchPreview && svgLoaded && stitchPaths.length" :style="mountTransform" style="position:absolute;top:0;left:0;pointer-events:none;">
-    <svg :width="svgW" :height="svgH" :viewBox="`0 0 ${svgW} ${svgH}`" xmlns="http://www.w3.org/2000/svg" style="overflow:visible;">
+    <div v-if="stitchPaths[0]&&stitchPaths[0].__tooMany" style="position:absolute;top:10px;left:10px;background:#1a1a2e;border:1px solid #555;border-radius:4px;padding:6px 10px;font-size:11px;color:#f88;pointer-events:none;">
+      ⚠ Stitch preview disabled ({{stitchPaths[0].count}} paths — reduce to ≤80 first)
+    </div>
+    <svg v-else :width="svgW" :height="svgH" :viewBox="`0 0 ${svgW} ${svgH}`" xmlns="http://www.w3.org/2000/svg" style="overflow:visible;">
       <defs>
         <clipPath v-for="(sp,i) in stitchPaths" :key="'clip'+i" :id="'stitch-clip-'+i">
           <path :d="sp.d"/>
@@ -885,7 +889,7 @@ label.mini{font-size:10px;color:var(--muted);}
     <button @click="fitToView" title="F">⊡ Fit</button>
     <button :class="{['btn-active']:tool==='lasso'}" @click="toggleTool('lasso')" title="L">🔲 Lasso</button>
     <button @click="undo" :disabled="!undoStack.length" title="⌘Z">↩ Undo</button>
-    <button @click="exportSVG(false)" class="btn-blue" title="Download SVG">⬇ Export</button>
+    <button @click="exportSVG(false)" class="btn-blue" title="Download SVG (E)">⬇ Export</button>
     <button class="btn-ok" @click="addBgAndBridgeMerge" :disabled="!svgLoaded||autoRunning" title="Add background, bridge-merge all colors, build layers">⚡ BG+Merge</button>
     <button :class="{['btn-active']:stitchPreview}" @click="stitchPreview=!stitchPreview" title="Toggle stitch preview — visualizes scan-line fill approximation">🧵 {{stitchPreview?'SVG':'Stitches'}}</button>
   </div>
@@ -919,7 +923,7 @@ label.mini{font-size:10px;color:var(--muted);}
   <div id="status">
     <span>{{statusMsg}}</span>
     <span class="hi">{{statusHi}}</span>
-    <span style="margin-left:auto;color:var(--muted);font-size:10px;">L=lasso · A=all · Del=delete · F=fit · Space+drag=pan · ⌘Z/⌘⇧Z</span>
+    <span style="margin-left:auto;color:var(--muted);font-size:10px;">L=lasso · A=all · Del=delete · F=fit · E=export · Space+drag=pan · ⌘Z/⌘⇧Z</span>
     <span style="margin-left:12px;">{{Math.round(zoom*100)}}% · {{svgW}}×{{svgH}}</span>
     <span v-if="svgLoaded" style="margin-left:6px;color:var(--muted);font-size:10px;">{{designWidthMM}}×{{designHeightMM.toFixed(0)}}mm</span>
   </div>
@@ -1409,7 +1413,7 @@ setup(){
   const newLayerName=ref('New Layer');
   const showToLayerModal=ref(false);
   const toLayerIdx=ref(0);
-  const showLayerTools=ref(true);
+  const showLayerTools=ref(false);
 
   // ── Context menu ──
   const ctxItems=ref([]);
@@ -2358,6 +2362,14 @@ setup(){
     autoProgress.value=100;
     log(`Done: ${paths.value.length} paths, ${colorList.value.length} colors`);
     log(`━━ Summary: ${_beforePaths} paths, ${_beforeColors} colors → ${paths.value.length} paths, ${colorList.value.length} colors ━━`);
+    // next-step hints
+    const holeCount=paths.value.filter(p=>{
+      if(p.el.tagName!=='path') return false;
+      const d=p.el.getAttribute('d')||'';
+      return splitSubpaths(d).length>1;
+    }).length;
+    if(holeCount>0) log(`💡 Next: ${holeCount} path(s) have holes → go to Layers tab → Bridge Holes`);
+    else log(`💡 Next: Layers tab → Build Layers from Colors → Export`);
     statusMsg.value=`Auto: ${paths.value.length} paths · ${colorList.value.length} colors`;
     statusHi.value=paths.value.length<=autoTarget.value?'✓ target reached':'⚠ still over target';
     runEmbroideryChecks();
@@ -2755,6 +2767,7 @@ setup(){
     if((e.key==='z')&&(e.metaKey||e.ctrlKey)&&e.shiftKey){ e.preventDefault(); redo(); }
     if(e.key==='Delete'||e.key==='Backspace'){ if(selection.size) deleteSelected(); }
     if((e.key==='a')&&(e.metaKey||e.ctrlKey)){ e.preventDefault(); selectAll(); }
+    if(e.key==='e'||e.key==='E'){ if(!e.metaKey&&!e.ctrlKey&&svgLoaded.value) exportSVG(false); }
     if(e.key===' '&&!spaceDown_){ spaceDown_=true; if(canvasWrap.value) canvasWrap.value.style.cursor='grab'; e.preventDefault(); }
   });
   document.addEventListener('keyup',e=>{
@@ -3137,11 +3150,15 @@ setup(){
   const stitchPaths=computed(()=>{
     void domVersion.value;
     if(!stitchPreview.value||!svgEl.value||!paths.value.length) return [];
+    // Guard against excessive computation on large designs
+    const visiblePaths=paths.value.filter(p=>p.fill!=='none');
+    if(visiblePaths.length>80){
+      return [{__tooMany:true,count:visiblePaths.length}];
+    }
     const angleRad=stitchSettings.angleDeg*Math.PI/180;
     const spacingPx=stitchSettings.lengthMm/Math.max(pxToMM.value,0.001);
     const result=[];
-    for(const p of paths.value){
-      if(p.fill==='none') continue;
+    for(const p of visiblePaths){
       let bbox; try{ bbox=p.el.getBBox(); }catch(e){ continue; }
       const {x,y,width,height}=bbox;
       if(width<1||height<1) continue;
@@ -3174,6 +3191,7 @@ setup(){
 
   const stitchEstimate=computed(()=>{
     if(!stitchPaths.value.length) return null;
+    if(stitchPaths.value[0]?.__tooMany) return null;
     const totalStitches=stitchPaths.value.reduce((sum,sp)=>sum+sp.lines.length,0);
     const colorCount=new Set(stitchPaths.value.map(sp=>sp.color)).size;
     const colorChanges=Math.max(0,colorCount-1);
@@ -3802,7 +3820,7 @@ setup(){
     });
     domVersion.value++;
     collectPaths(); collectLayers(); updateHighlights();
-    statusMsg.value=n>0?`Bridged holes in ${n} path(s).`:`No paths with holes in selection.`;
+    statusMsg.value=n>0?`Bridged holes in ${n} path(s). Fill is now continuous — the visual hole remains but Ink/Stitch will fill it correctly.`:`No paths with holes in selection.`;
   }
 
   // ══════════════════════════════════════════════════════════════
