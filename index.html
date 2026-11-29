@@ -923,7 +923,7 @@ label.mini{font-size:10px;color:var(--muted);}
   <div id="status">
     <span>{{statusMsg}}</span>
     <span class="hi">{{statusHi}}</span>
-    <span style="margin-left:auto;color:var(--muted);font-size:10px;">L=lasso · A=all · Del=delete · F=fit · E=export · Space+drag=pan · ⌘Z/⌘⇧Z</span>
+    <span style="margin-left:auto;color:var(--muted);font-size:10px;">L=lasso · Shift+lasso=add/sub · A=all · Del=delete · F=fit · E=export · Space+drag=pan · ⌘Z/⌘⇧Z</span>
     <span style="margin-left:12px;">{{Math.round(zoom*100)}}% · {{svgW}}×{{svgH}}</span>
     <span v-if="svgLoaded" style="margin-left:6px;color:var(--muted);font-size:10px;">{{designWidthMM}}×{{designHeightMM.toFixed(0)}}mm</span>
   </div>
@@ -1923,9 +1923,21 @@ setup(){
     zoom.value=nz;
   }
 
+  let lassoPreShiftMode_=null; // restore mode after shift-lasso
   function onCanvasDown(e){
     if(tool.value==='lasso' && !spaceDown_){
       if(e.button!==0) return;
+      // Shift held at lasso start → cycle mode for this stroke
+      // replace→add, add→subtract, subtract stays subtract
+      if(e.shiftKey && lassoMode.value==='replace'){
+        lassoPreShiftMode_='replace';
+        lassoMode.value='add';
+      } else if(e.shiftKey && lassoMode.value==='add'){
+        lassoPreShiftMode_='add';
+        lassoMode.value='subtract';
+      } else {
+        lassoPreShiftMode_=null;
+      }
       lassoing_=true;
       const r=canvasWrap.value.getBoundingClientRect();
       lassoPoints_=[{x:e.clientX-r.left,y:e.clientY-r.top}];
@@ -1948,6 +1960,8 @@ setup(){
       const cv=lassoCv.value;
       if(cv) cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
       lassoPoints_=[];
+      // Restore mode if we auto-switched to add for shift-lasso
+      if(lassoPreShiftMode_!==null){ lassoMode.value=lassoPreShiftMode_; lassoPreShiftMode_=null; }
     }
     panning_=false;
   }
